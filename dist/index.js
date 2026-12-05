@@ -1,7 +1,12 @@
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
-var __esm = (fn, res) => function __init() {
-  return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+var __esm = (fn, res, err) => function __init() {
+  if (err) throw err[0];
+  try {
+    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+  } catch (e) {
+    throw err = [e], e;
+  }
 };
 var __export = (target, all) => {
   for (var name in all)
@@ -238,7 +243,7 @@ var init_validation = __esm({
 
 // src/core/lockfile.ts
 import fs2 from "fs-extra";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 function parsePackageKey(key) {
   if (!key || typeof key !== "string") {
     return null;

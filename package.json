@@ -46,31 +46,31 @@
   "bugs": {
     "url": "https://github.com/BrightStarrySky/pnpm-airgap-next/issues"
   },
-  "packageManager": "pnpm@11.24.0",
+  "packageManager": "pnpm@12.26.0",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=24.0.0"
   },
   "dependencies": {
-    "@inquirer/prompts": "^8.1.0",
-    "axios": "^1.13.2",
-    "chalk": "^5.6.2",
-    "commander": "^14.0.2",
-    "fs-extra": "^11.3.3",
-    "js-yaml": "^4.1.1",
-    "ora": "^9.0.0",
-    "p-limit": "^7.2.0"
+    "@inquirer/prompts": "^8.8.1",
+    "axios": "^1.22.0",
+    "chalk": "^6.0.1",
+    "commander": "^15.1.0",
+    "fs-extra": "^11.4.1",
+    "js-yaml": "^5.5.0",
+    "ora": "^10.0.0",
+    "p-limit": "^7.3.3"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.2",
+    "@eslint/js": "^10.0.1",
     "@types/fs-extra": "^11.0.4",
     "@types/js-yaml": "^4.0.9",
-    "@types/node": "^25.0.3",
-    "eslint": "^9.39.2",
-    "prettier": "^3.7.4",
-    "tar": "^7.5.2",
-    "tsup": "^8.5.1",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.50.0",
-    "vitest": "^4.0.16"
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.2",
+    "tar": "^8.1.2",
+    "tsup": "^9.0.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
   }
 }

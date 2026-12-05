@@ -4,7 +4,10 @@
  */
 
 import fs from 'fs-extra';
-import yaml from 'js-yaml';
+// Namespace import, not a default: js-yaml 5 ships an ESM entry with named
+// exports only (no `default`), so `import yaml from 'js-yaml'` resolves to
+// `undefined` at runtime and every `yaml.loadAll` call throws.
+import * as yaml from 'js-yaml';
 import type { LockfilePackage } from '../types.js';
 import { DEFAULTS } from '../constants.js';
 import { debug } from '../utils/logger.js';
