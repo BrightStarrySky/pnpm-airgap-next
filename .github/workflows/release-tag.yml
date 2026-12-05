@@ -4,6 +4,13 @@ on:
   push:
     tags:
       - 'v*'
+  # Manual entry point: tags pushed with GITHUB_TOKEN never trigger workflows,
+  # and this also lets an existing tag get (or regenerate) its GitHub Release.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag, e.g. v2.6.1'
+        required: true
 
 permissions:
   contents: write
@@ -16,6 +23,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
 
       - name: Generate structured Release Notes
@@ -87,6 +95,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: ${{ inputs.tag || github.ref_name }}
           body: ${{ steps.notes.outputs.notes }}
           generate_release_notes: false
           # files: |

@@ -78,3 +78,18 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git tag "v${{ needs.check.outputs.version }}"
           git push origin "v${{ needs.check.outputs.version }}"
+
+      # A tag pushed with GITHUB_TOKEN does not start another workflow run —
+      # GitHub suppresses events raised by the token to avoid recursion. So the
+      # `push: tags` trigger in release-tag.yml never fires from the step above,
+      # which is why 2.6.1 got a tag and an npm release but no GitHub Release.
+      # Creating it here keeps publish → tag → release in a single run.
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.check.outputs.version }}
+          name: v${{ needs.check.outputs.version }}
+          generate_release_notes: true
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
