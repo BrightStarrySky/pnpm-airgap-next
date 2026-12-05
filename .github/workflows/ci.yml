@@ -5,7 +5,6 @@ on:
     branches: [main]
   pull_request:
 
-# A newer push supersedes an in-flight run on the same ref.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -17,22 +16,15 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    # Node 26 = LTS; CI and the release job stay on the same major.
     name: test (${{ matrix.os }})
     steps:
       - uses: actions/checkout@v4
         with:
-          # On pull_request events github.sha is the synthetic merge commit under
-          # refs/pull/N/merge. GitHub recomputes that ref whenever the base or
-          # head moves, and a run queued against the previous value then dies in
-          # checkout with `couldn't find remote ref <sha>:refs/remotes/pull/N/merge`.
-          # Pinning the PR head makes the checkout independent of that ref; pushes
-          # to main have no pull_request payload and keep using github.sha.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '26'
           cache: pnpm
