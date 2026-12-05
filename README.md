@@ -32,6 +32,19 @@ pnpm-airgap-next publish -p ./packages -r <private-registry> --dry-run
 
 程序名也可通过 `npx` 调用：`npx pnpm-airgap-next <command>`。
 
+## 配套模板仓库
+
+[`nexus-airgap-template`](https://github.com/BrightStarrySky/nexus-airgap-template) 是本工具的**消费方模板仓库**：把「公网镜像下载 tgz → 发布到内网 Nexus npm hosted」的接入流程固化成可直接克隆使用的骨架。它不内置工具源码，仅通过 `devDependencies` 引入 `pnpm-airgap-next`，所有内网地址与 token 均为占位值。
+
+- `airgap/airgap.config.json`：`fetch` / `publish` / `registryState` 三段配置（地址占位）；
+- `airgap/sync.sh` / `airgap/sync.bat`：与 `pnpm airgap:*` 等价的 Linux/macOS 与 Windows 入口；
+- `.npmrc.template`：私有源鉴权模板，复制为 `.npmrc` 后填入真实 token；
+- `workspace/pnpm-lock.yaml.example`：业务锁文件占位说明。
+
+模板内置的场景化命令：`airgap:state` / `airgap:list`（导出私服版本快照）、`airgap:dryrun`（发布预览）、`airgap:init`（空仓全量灌入）、`airgap:incr`（日常增量）、`airgap:incr-snapshot`（对照快照增量）、`airgap:full`（覆盖重传）、`airgap:download` / `airgap:publish`（仅下载 / 仅发布）。
+
+> 仓库地址：https://github.com/BrightStarrySky/nexus-airgap-template
+
 ## 相对原版 2.5.0 的增强
 
 ### 1. 支持 pnpm 11 / 12 多文档 lockfile
