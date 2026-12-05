@@ -1,5 +1,16 @@
 node_modules/
 *.log
 *.tgz
+airgap-packages/
 .DS_Store
+.env
+# dist/ is tracked in this fork (bin -> dist/cli.cjs); only source maps are ignored
 dist/*.map
+coverage/
+.npm
+.yarn
+yarn.lock
+publish-report.json
+.claude
+pnpm-airgap.config.json
+registry-state.json

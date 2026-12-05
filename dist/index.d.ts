@@ -24,6 +24,12 @@ interface LockfilePackage {
     name: string;
     version: string;
     tarballUrl: string;
+    /**
+     * Registry this package's tarball should be fetched from and authenticated
+     * against. Set by `scopeRegistries` routing in the lockfile parser; falls
+     * back to the global `registryUrl` when absent.
+     */
+    registryUrl?: string;
     integrity?: string;
     dev?: boolean;
     optional?: boolean;
@@ -62,11 +68,11 @@ interface FetchConfig {
     registryUrl: string;
     registryStatePath?: string | null;
     skipOptional: boolean;
-    /** Package scopes excluded from download/publish (e.g. "@hearglobal"). */
+    /** Package scopes (@scope) excluded from fetch/publish. Empty = no exclusion. */
     excludeScopes?: string[];
-    /** Exact package names excluded from download/publish. */
+    /** Exact package names excluded from fetch/publish. Empty = no exclusion. */
     excludePackages?: string[];
-    /** Scope -> registry URL routing; packages under a scope use the mapped registry. */
+    /** scope -> registry URL routing, so a scope's tarballs are resolved against its own registry. */
     scopeRegistries?: Record<string, string>;
     debug: boolean;
 }
@@ -76,11 +82,24 @@ interface PublishConfig {
     concurrency: number;
     skipExisting: boolean;
     dryRun: boolean;
-    /** Optional path to write the successfully published package list report. */
-    publishReportPath?: string | null;
     debug: boolean;
     /** Seconds with no upload/response activity before a publish is abandoned (0 = never). */
     timeout?: number;
+    /**
+     * Where to write the list of successfully published packages (relative to
+     * cwd). Independent of the built-in `publish-report.json` summary.
+     */
+    publishReportPath?: string | null;
+}
+interface PublishListReport {
+    timestamp: string;
+    registry: string;
+    dryRun: boolean;
+    publishedCount: number;
+    packages: Array<{
+        name: string;
+        version: string;
+    }>;
 }
 interface SyncConfig {
     sourceRegistry: string;
@@ -304,6 +323,12 @@ declare function constructTarballUrl(name: string, version: string, registry?: s
 interface ParseLockfileOptions {
     registryUrl?: string;
     skipOptional?: boolean;
+    /** Scopes excluded from the closure (e.g. `['@internal']`). */
+    excludeScopes?: string[];
+    /** Exact package names excluded from the closure. */
+    excludePackages?: string[];
+    /** scope -> registry URL routing; a routed scope resolves tarballs against its own registry. */
+    scopeRegistries?: Record<string, string>;
 }
 interface ParseLockfileResult {
     packages: Map<string, LockfilePackage>;
@@ -312,6 +337,7 @@ interface ParseLockfileResult {
         invalid: number;
         duplicate: number;
         optional: number;
+        excluded: number;
     };
     lockfileVersion: string;
 }
@@ -675,6 +701,9 @@ declare const DEFAULT_CONFIG: {
         registryUrl: string;
         registryStatePath: string | null;
         skipOptional: boolean;
+        excludeScopes: string[];
+        excludePackages: string[];
+        scopeRegistries: Record<string, string>;
         debug: boolean;
     };
     publish: {
@@ -683,6 +712,7 @@ declare const DEFAULT_CONFIG: {
         concurrency: number;
         skipExisting: boolean;
         dryRun: boolean;
+        publishReportPath: string | null;
         debug: boolean;
     };
     sync: {
@@ -709,4 +739,4 @@ declare const DEFAULT_CONFIG: {
     };
 };
 
-export { BLOCKED_REGISTRIES, CACHE, CONCURRENCY, DEFAULTS, DEFAULT_CONFIG, type DownloadOptions, Existence, type ExistenceResult, type ExistenceType, type ExportResult, type FetchConfig, type FetchResult, type FromLockfileConfig, type FromLockfileResult, LRUCache, type LockfilePackage, type OperationResult, type OperationStats, PRERELEASE_PATTERNS, type PackageExistsOptions, type PackageInfo, type PackageMetadata, type ParseLockfileOptions, type ParseLockfileResult, type ProgressCallback, type PruneConfig, type PruneResult, type PublishConfig, type PublishOptions, type PublishResult, RETRY, type RegistryState, type RegistryStateConfig, SIZES, Status, type StatusType, type SyncConfig, type SyncResult, TIMEOUTS, type UnpublishOptions, VERSION_TAG_PREFIX, buildVersionLookup, calculateTimeout, clearAuthCache, clearExistenceCache, constructTarballUrl, debug, detectPrereleaseTag, downloadPackage, downloadTarball, exportRegistryState, fetchDependencies, filterMissingPackages, generateFilename, generateVersionTag, getAuthHeader, getAuthToken, getCacheStats, getFileSizeString, getPackageInfo, getPackageInfoSimple, getPackageMetadata, httpRequest, isPublicRegistry, isValidUrl, isValidVersion, listAllPackages, loadRegistryState, packageExists, parseLockfile, parsePackageKey, prunePackages, publishPackage, publishPackages, registryStateFromLockfile, setDebugMode, syncRegistries, unpublishVersion, validateDirectory, validateFile, validateRegistryUrl, verifyAuth };
+export { BLOCKED_REGISTRIES, CACHE, CONCURRENCY, DEFAULTS, DEFAULT_CONFIG, type DownloadOptions, Existence, type ExistenceResult, type ExistenceType, type ExportResult, type FetchConfig, type FetchResult, type FromLockfileConfig, type FromLockfileResult, LRUCache, type LockfilePackage, type OperationResult, type OperationStats, PRERELEASE_PATTERNS, type PackageExistsOptions, type PackageInfo, type PackageMetadata, type ParseLockfileOptions, type ParseLockfileResult, type ProgressCallback, type PruneConfig, type PruneResult, type PublishConfig, type PublishListReport, type PublishOptions, type PublishResult, RETRY, type RegistryState, type RegistryStateConfig, SIZES, Status, type StatusType, type SyncConfig, type SyncResult, TIMEOUTS, type UnpublishOptions, VERSION_TAG_PREFIX, buildVersionLookup, calculateTimeout, clearAuthCache, clearExistenceCache, constructTarballUrl, debug, detectPrereleaseTag, downloadPackage, downloadTarball, exportRegistryState, fetchDependencies, filterMissingPackages, generateFilename, generateVersionTag, getAuthHeader, getAuthToken, getCacheStats, getFileSizeString, getPackageInfo, getPackageInfoSimple, getPackageMetadata, httpRequest, isPublicRegistry, isValidUrl, isValidVersion, listAllPackages, loadRegistryState, packageExists, parseLockfile, parsePackageKey, prunePackages, publishPackage, publishPackages, registryStateFromLockfile, setDebugMode, syncRegistries, unpublishVersion, validateDirectory, validateFile, validateRegistryUrl, verifyAuth };
