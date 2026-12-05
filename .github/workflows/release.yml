@@ -40,7 +40,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write
+      # No `id-token: write`: publishing authenticates with the NPM_TOKEN secret
+      # in the Publish step, and nothing in this workflow requests an OIDC token.
+      # Add it back only when switching to npm trusted publishing, which pairs
+      # with `npm publish --provenance`.
     steps:
       - uses: actions/checkout@v7
 
