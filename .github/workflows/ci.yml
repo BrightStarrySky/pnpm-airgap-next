@@ -16,11 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        # Node 24 = previous LTS, 26 = current LTS (Lithium). Building on both
-        # surfaces a Node regression here instead of at release time.
-        node: ['24', '26']
     runs-on: ${{ matrix.os }}
-    name: test (${{ matrix.os }}, node ${{ matrix.node }})
+    # Node 24 = LTS; CI and the release job stay on the same major.
+    name: test (${{ matrix.os }})
     steps:
       - uses: actions/checkout@v4
 
@@ -28,7 +26,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
+          node-version: '24'
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
