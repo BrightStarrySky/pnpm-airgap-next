@@ -4,48 +4,55 @@
 
 ## [2.6.1] - 2026-12-05
 
-### Added
-- **源码工程化**：引入上游 `pnpm-airgap@2.5.0` 完整源码树（`src/` 35 个文件、测试套件、`tsconfig` / `tsup` / `vitest` / `eslint` / `prettier` 配置、`pnpm-lock.yaml`），`dist/` 改由 `pnpm build` 产出，不再手工编辑 bundle。
-- **CI 与发布流水线**：新增 `.github/workflows/ci.yml`（ubuntu + windows 双平台）、`release.yml`（版本变更检测 + OIDC 可信发布 + 打 tag）、`release-tag.yml`（push `v*` 时按 conventional commit 分组生成 GitHub Release notes）。
-- **测试覆盖**：7 个测试文件、192 个用例，覆盖多文档 lockfile 解析、scope 排除与路由、鉴权头解析、HTTP 发布、tarball 读取与 DEP0169 兼容层。
-
-### Changed
-- **依赖大版本升级**：pnpm 11 → 12（lockfile 变为多文档）、commander 14 → 15、chalk 5 → 6、js-yaml 4 → 5、ora 9 → 10、axios 1.13 → 1.22、eslint 9 → 10、tsup 8 → 9、vitest 4 → 5、`@types/node` 25 → 26。
-- **`typescript` 固定在 `^6`**：TypeScript 7 不再提供 compiler API（无 `createProgram` / `parseJsonConfigFileContent`），tsup 9 无法解析 tsconfig、无法生成 `d.ts`，构建会直接中断。
-- **CI 与发布统一在 Node 26**（当前 LTS），`pnpm/action-setup` 升到 v6、`actions/setup-node` 升到 v7、四条 `actions/checkout` 升到 v7。
-- `.rivet.md`（工具维护的项目说明）纳入版本控制，`.rivet/*` 会话运行时目录排除在仓库外。
-
-### Fixed
-- **`js-yaml` 5 无 default 导出**：`import yaml from 'js-yaml'` 在 v5 的 ESM 入口下解析为 `undefined`，所有 lockfile 解析直接抛错（10 个测试失败）；改为命名空间导入。
-- **ESLint 10 新核心规则**：`preserve-caught-error`（3 处重新抛出的错误补 `{ cause }`）与 `no-useless-assignment`（2 处死初值），否则 `pnpm lint` 失败。
-- **SHA-256 仓库无法检出**：`actions/checkout@v4` 会在临时目录 `git init` 出 SHA-1 仓库，无法从 SHA-256 远端 fetch（`fatal: mismatched algorithms: client sha1; server sha256`）；升级到 v7（v6.0.3 起修复 checkout init for SHA-256 repositories），并显式以分支名（`github.head_ref || github.ref_name`）检出，避免依赖会被重算的合成 merge ref。
-- **`release-tag.yml` 无法加载**：三处跨行 shell 字符串的收尾引号位于行首，提前终止 `run: |` 块标量（`can not read a block mapping entry`）；改写为 `"…"
+本版本不改变功能行为，内容是把 2.6.0 的实现方式从「手改 dist 产物」转为「源码工程 + 自动化流水线」，并跟随上游生态升级依赖。
 
 ### Added
-- **多文档 lockfile 解析**：`pnpm-lock.yaml` 多文档流（pnpm 11/12）改用 `yaml.loadAll()` 遍历全部文档并合并 `packages` / `snapshots`，按 `name@version` 去重；修复 `expected a single document in the stream, but found more` 报错。
-- **Scope 排除与路由**：`fetch` 配置新增 `excludeScopes`、`excludePackages`、`scopeRegistries`，支持按 scope / 包名排除，以及按 scope 分流到不同私有 registry。
-- **按包鉴权头**：下载请求按包所属 registry 匹配对应鉴权头，多私有源场景避免 401。
-- **交互式鉴权 `--auth-prompt`**：`publish` 与 `registry-state export` 支持 TTY 交互录入用户名 / 密码；密码静默不回显，凭据仅存进程内存；修复用户名回车后被误判「密码不能为空」的 readline 时序问题（开头进入 raw 模式、吞掉尾随换行）。
-- **结构化发布清单 `--publish-report <path>`**：`publish` 输出本轮成功上传包清单（`timestamp / registry / dryRun / publishedCount / packages[]`），dry-run 同样生成；控制台逐条打印成功项。
-- **类型定义补充**：`FetchConfig` / `PublishConfig` 新增上述可选配置字段。
 
-### Fixed
-- 根治 Node `DEP0169` 弃用告警：以 WHATWG `new URL()` 兼容替换 legacy `url.parse()`。
+- **源码工程化**：引入上游 `pnpm-airgap@2.5.0` 的完整源码树 —— `src/` 35 个 TypeScript 文件（`cli.ts`、`constants.ts`、`index.ts`、`types.ts`，以及 `commands/` 6、`core/` 6、`ui/` 3、`utils/` 7）、测试夹具与 7 个测试文件；`dist/{cli.cjs,index.js,index.d.ts}` 改由 `pnpm build` 产出，不再手工编辑 bundle。
+- **构建与质量工具链**：新增 `tsconfig.json`、`tsup.config.ts`、`vitest.config.ts`、`eslint.config.js`、`.prettierrc`、`.npmignore`、`pnpm-workspace.yaml`、`pnpm-lock.yaml`。
+- **CI 流水线** `.github/workflows/ci.yml`：ubuntu + windows 双平台矩阵，依次执行 `pnpm install --frozen-lockfile` → `typecheck` → `lint` → `vitest run` → `build` → `node dist/cli.cjs --version`。
+- **发布流水线** `.github/workflows/release.yml`：比对 `package.json` 与 npm 上的版本，仅在版本变化时通过 OIDC 可信发布（`id-token: write`）执行 `npm publish`，随后打 `v<version>` tag 并推送。
+- **Release notes 流水线** `.github/workflows/release-tag.yml`：push `v*` tag 时按 conventional commit 前缀分组生成结构化 release notes，并通过 `softprops/action-gh-release@v2` 创建 GitHub Release。
+- **测试套件**：7 个测试文件、192 个用例，覆盖多文档 lockfile 解析、scope 排除与路由、鉴权头解析、HTTP 发布、tarball 读取、DEP0169 兼容层与集成场景。
+- **新增 npm scripts**：`build`（`tsc --noEmit && tsup`）、`dev`、`test:watch`、`lint`、`lint:fix`、`format`、`typecheck`。
 
 ### Changed
-- CLI 程序名与二进制名改为 `pnpm-airgap-next`。
+
+- **运行时依赖全面升级**：
+
+  | 依赖 | 2.6.0 | 2.6.1 |
+  | --- | --- | --- |
+  | `@inquirer/prompts` | ^8.1.0 | ^8.8.1 |
+  | `axios` | ^1.13.2 | ^1.22.0 |
+  | `chalk` | ^5.6.2 | ^6.0.1 |
+  | `commander` | ^14.0.2 | ^15.1.0 |
+  | `fs-extra` | ^11.3.3 | ^11.4.1 |
+  | `js-yaml` | ^4.1.1 | ^5.5.0 |
+  | `ora` | ^9.0.0 | ^10.0.0 |
+  | `p-limit` | ^7.2.0 | ^7.3.3 |
+
+- **新增 devDependencies**：`@eslint/js ^10.0.1`、`@types/fs-extra ^11.0.4`、`@types/js-yaml ^4.0.9`、`@types/node ^26.6.11`、`eslint ^10.16.0`、`prettier ^3.10.2`、`tar ^8.1.2`、`tsup ^9.0.0`、`typescript ^6.0.3`、`typescript-eslint ^8.74.0`、`vitest ^5.1.2`。
+- **`typescript` 固定在 `^6`**：TypeScript 7 不再提供 compiler API（无 `createProgram` / `parseJsonConfigFileContent`），tsup 9 无法解析 tsconfig、无法生成 `d.ts`，`pnpm build` 会直接中断且 `dist/cli.cjs` 已被 clean 删除。
+- **`engines.node` 从 `>=18.0.0` 提升到 `>=24.0.0`**，并新增 `packageManager: pnpm@12.26.0`（lockfile 随之为 pnpm 12 的多文档格式）。
+- **`prepublishOnly` 从 `node dist/cli.cjs --version` 改为 `pnpm build`**，保证发布前产物来自当前源码。
+- **CI 与发布统一在 Node 26**（当前 LTS）：`pnpm/action-setup` v4 → v6、`actions/setup-node` v4 → v7、四条 `actions/checkout` v4 → v7。
+- **仓库忽略规则**：新增 `.rivet/*`（会话运行时目录）、`airgap-packages/`、`coverage/`、`.env`、`.npm`、`.yarn`、`yarn.lock`、`publish-report.json`、`.claude`、`pnpm-airgap.config.json`、`registry-state.json`；`dist/` 继续入库（`bin` 指向 `dist/cli.cjs`），仅忽略 `dist/*.map`。
+- **`.rivet.md`（工具维护的项目说明）纳入版本控制**。
+
+### Fixed
+
+- **`js-yaml` 5 无 default 导出**：`import yaml from 'js-yaml'` 在 v5 的 ESM 入口下解析为 `undefined`，所有 lockfile 解析直接抛错（10 个测试失败）；改为命名空间导入（`import * as yaml`）。
+- **ESLint 10 新核心规则**：`preserve-caught-error`（`utils/validation.ts` 2 处、`commands/registry-state.ts`、`core/lockfile.ts` 重新抛出的错误补 `{ cause }`）与 `no-useless-assignment`（`commands/sync.ts`、`ui/interactive.ts` 各 1 处死初值），否则 `pnpm lint` 退出码非 0。
+- **SHA-256 仓库无法检出**：`actions/checkout@v4` 会在临时目录 `git init` 出 SHA-1 仓库，无法从 SHA-256 远端 fetch（`fatal: mismatched algorithms: client sha1; server sha256`；按 commit 取时表现为 `couldn't find remote ref`）。升级到 v7（v6.0.3 起修复 checkout init for SHA-256 repositories），并显式以分支名 `github.head_ref || github.ref_name` 检出，避免依赖会被重算的合成 merge ref。
+- **`release-tag.yml` 无法被加载**：三处跨行 shell 字符串的收尾引号位于行首，提前终止 `run: |` 块标量（`can not read a block mapping entry; a multiline key may not be an implicit key`）；改写为引号后拼接换行符的形式，产出文本不变。
+- **Release notes 缺少 CI 分类**：`case` 只认 `feat/fix/docs/refactor/perf/test/chore`，所有 `ci:` 提交落入 "Other"；新增 `⚙️ CI` 分组。
+- **`release.yml` 打 tag 前未配置 git 身份**：runner 无 `user.name` / `user.email` 时 `git tag` 失败；改为先写入 `github-actions[bot]` 的身份。
+- **`VERSION` 常量**：`ui/interactive.ts` 的 banner 版本号跟随构建注入的 `package.json` 版本，本次随 `2.6.1` 显示。
 
 ### Compatibility
-- 原版全部子命令、配置项、鉴权回退链与内置产物（`metadata.json`、`bundle-info.json`、`publish-report.json`）保持不变；新增能力均为可选开关，未使用时行为与 `pnpm-airgap@2.5.0` 一致。
 
-## Baseline: pnpm-airgap 2.5.0
-- 上游基线版本，未在上游发布记录中改动。
-\n'`。
-- **Release notes 缺少 CI 分类**：`ci:` 提交全部落入 "Other"，新增 `⚙️ CI` 分组。
-- **`release.yml` 打 tag 前未配置 git 身份**：先写入 `github-actions[bot]` 的 `user.name` / `user.email`。
-
-### Compatibility
 - CLI 子命令、配置项、鉴权回退链与内置产物（`metadata.json`、`bundle-info.json`、`publish-report.json`）行为不变；对 `pnpm-airgap@2.5.0` 的向后兼容承诺继续成立。
+- 唯一的环境面变化：`engines.node` 下限从 18 提升到 24，Node 18/20/22 不再受支持。
 
 ## [2.6.0] - 2026-12-05
 
