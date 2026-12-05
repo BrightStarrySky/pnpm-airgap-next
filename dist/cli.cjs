@@ -5725,7 +5725,7 @@ async function validateDirectory(dirPath, description = "Directory") {
     }
   } catch (error2) {
     if (error2.code === "ENOENT") {
-      throw new Error(`${description} not found: ${dirPath}`);
+      throw new Error(`${description} not found: ${dirPath}`, { cause: error2 });
     }
     throw error2;
   }
@@ -5738,7 +5738,7 @@ async function validateFile(filePath, description = "File") {
     }
   } catch (error2) {
     if (error2.code === "ENOENT") {
-      throw new Error(`${description} not found: ${filePath}`);
+      throw new Error(`${description} not found: ${filePath}`, { cause: error2 });
     }
     throw error2;
   }
@@ -5831,7 +5831,7 @@ async function parseLockfile(lockfilePath, options = {}) {
   try {
     docs = loadAll(content).filter((doc) => !!doc && typeof doc === "object");
   } catch (error2) {
-    throw new Error(`\u89E3\u6790 lockfile \u5931\u8D25: ${error2.message}`);
+    throw new Error(`\u89E3\u6790 lockfile \u5931\u8D25: ${error2.message}`, { cause: error2 });
   }
   if (docs.length === 0) {
     throw new Error("lockfile \u4E3A\u7A7A\u6216\u65E0\u6CD5\u89E3\u6790");
@@ -28788,7 +28788,7 @@ async function loadRegistryState(filePath) {
   try {
     state = JSON.parse(content);
   } catch (e) {
-    throw new Error(`Failed to parse registry state file: ${e.message}`);
+    throw new Error(`Failed to parse registry state file: ${e.message}`, { cause: e });
   }
   validateRegistryState(state);
   return state;
@@ -33631,7 +33631,7 @@ async function syncRegistries(config2 = {}) {
     spinner.succeed(`Found ${tarballs2.length} tarballs for ${packagesToSync.size} packages`);
   } else if (packageList) {
     const spinner = createSpinner("Reading package list...");
-    let packageNames = [];
+    let packageNames;
     if (await import_fs_extra7.default.pathExists(packageList)) {
       const content = await import_fs_extra7.default.readFile(packageList, "utf8");
       packageNames = content.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
@@ -36229,7 +36229,7 @@ async function interactiveSync() {
   });
   let sourceRegistry = "";
   let destRegistry = "";
-  let outputDir = config.sync.outputDir || "./sync-packages";
+  let outputDir;
   if (mode !== "publish") {
     sourceRegistry = await dist_default6({
       message: "Source registry URL:",

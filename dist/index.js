@@ -210,7 +210,7 @@ async function validateDirectory(dirPath, description = "Directory") {
     }
   } catch (error) {
     if (error.code === "ENOENT") {
-      throw new Error(`${description} not found: ${dirPath}`);
+      throw new Error(`${description} not found: ${dirPath}`, { cause: error });
     }
     throw error;
   }
@@ -223,7 +223,7 @@ async function validateFile(filePath, description = "File") {
     }
   } catch (error) {
     if (error.code === "ENOENT") {
-      throw new Error(`${description} not found: ${filePath}`);
+      throw new Error(`${description} not found: ${filePath}`, { cause: error });
     }
     throw error;
   }
@@ -316,7 +316,7 @@ async function parseLockfile(lockfilePath, options = {}) {
   try {
     docs = yaml.loadAll(content).filter((doc) => !!doc && typeof doc === "object");
   } catch (error) {
-    throw new Error(`\u89E3\u6790 lockfile \u5931\u8D25: ${error.message}`);
+    throw new Error(`\u89E3\u6790 lockfile \u5931\u8D25: ${error.message}`, { cause: error });
   }
   if (docs.length === 0) {
     throw new Error("lockfile \u4E3A\u7A7A\u6216\u65E0\u6CD5\u89E3\u6790");
@@ -1134,7 +1134,7 @@ async function loadRegistryState(filePath) {
   try {
     state = JSON.parse(content);
   } catch (e) {
-    throw new Error(`Failed to parse registry state file: ${e.message}`);
+    throw new Error(`Failed to parse registry state file: ${e.message}`, { cause: e });
   }
   validateRegistryState(state);
   return state;
@@ -2444,7 +2444,7 @@ async function syncRegistries(config = {}) {
     spinner.succeed(`Found ${tarballs2.length} tarballs for ${packagesToSync.size} packages`);
   } else if (packageList) {
     const spinner = createSpinner("Reading package list...");
-    let packageNames = [];
+    let packageNames;
     if (await fs10.pathExists(packageList)) {
       const content = await fs10.readFile(packageList, "utf8");
       packageNames = content.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));

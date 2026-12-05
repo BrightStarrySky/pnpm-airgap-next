@@ -123,7 +123,7 @@ export async function syncRegistries(config: Partial<SyncConfig> = {}): Promise<
     spinner.succeed(`Found ${tarballs.length} tarballs for ${packagesToSync.size} packages`);
   } else if (packageList) {
     const spinner = createSpinner('Reading package list...');
-    let packageNames: string[] = [];
+    let packageNames: string[];
 
     if (await fs.pathExists(packageList)) {
       const content = await fs.readFile(packageList, 'utf8');

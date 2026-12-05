@@ -360,7 +360,7 @@ async function interactiveSync(): Promise<void> {
 
   let sourceRegistry = '';
   let destRegistry = '';
-  let outputDir = config.sync.outputDir || './sync-packages';
+  let outputDir: string;
 
   if (mode !== 'publish') {
     sourceRegistry = await input({

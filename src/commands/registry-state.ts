@@ -56,7 +56,7 @@ export async function loadRegistryState(filePath: string): Promise<RegistryState
   try {
     state = JSON.parse(content);
   } catch (e) {
-    throw new Error(`Failed to parse registry state file: ${(e as Error).message}`);
+    throw new Error(`Failed to parse registry state file: ${(e as Error).message}`, { cause: e });
   }
 
   validateRegistryState(state);
