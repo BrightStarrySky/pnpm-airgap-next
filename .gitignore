@@ -15,3 +15,4 @@ publish-report.json
 pnpm-airgap.config.json
 registry-state.json
 .rivet/*
+.rivet.md
