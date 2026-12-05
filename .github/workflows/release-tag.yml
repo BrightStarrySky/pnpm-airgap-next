@@ -35,6 +35,7 @@ jobs:
           PERF=()
           TEST=()
           CHORE=()
+          CI=()
           OTHER=()
 
           COMMITS=$(git log "$RANGE" --no-merges --pretty=format:"%s")
@@ -48,6 +49,7 @@ jobs:
               perf:*)             PERF+=("$line") ;;
               test:*)             TEST+=("$line") ;;
               chore:*)            CHORE+=("$line") ;;
+              ci:*)               CI+=("$line") ;;
               *)                  OTHER+=("$line") ;;
             esac
           done <<< "$COMMITS"
@@ -71,6 +73,7 @@ jobs:
           append_section "⚡ Performance" "${PERF[@]}"
           append_section "✅ Tests" "${TEST[@]}"
           append_section "🔧 Chore" "${CHORE[@]}"
+          append_section "⚙️ CI" "${CI[@]}"
           append_section "📦 Other" "${OTHER[@]}"
 
           if [ -z "$NOTES" ]; then
