@@ -18,7 +18,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     name: test (${{ matrix.os }})
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # On pull_request events the default is github.sha — the synthetic
           # merge commit under refs/pull/N/merge. GitHub recomputes that ref
