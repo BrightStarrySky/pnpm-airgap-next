@@ -110,6 +110,9 @@ var init_constants = __esm({
         registryUrl: "https://registry.npmjs.org",
         registryStatePath: null,
         skipOptional: false,
+        excludeScopes: [],
+        excludePackages: [],
+        scopeRegistries: {},
         debug: false
       },
       publish: {
@@ -118,6 +121,7 @@ var init_constants = __esm({
         concurrency: 8,
         skipExisting: true,
         dryRun: false,
+        publishReportPath: null,
         debug: false
       },
       sync: {
@@ -291,77 +295,117 @@ function constructTarballUrl(name, version, registry = DEFAULTS.NPM_REGISTRY_URL
   }
   return `${registry}/${name}/-/${name}-${version}.tgz`;
 }
+function scopeMatches(name, scope) {
+  return name === scope || name.startsWith(`${scope}/`);
+}
 async function parseLockfile(lockfilePath, options = {}) {
-  const { registryUrl = DEFAULTS.NPM_REGISTRY_URL, skipOptional = false } = options;
+  const {
+    registryUrl = DEFAULTS.NPM_REGISTRY_URL,
+    skipOptional = false,
+    excludeScopes = [],
+    excludePackages = [],
+    scopeRegistries = {}
+  } = options;
   const content = await fs2.readFile(lockfilePath, "utf8");
-  const lockfile = yaml.load(content);
-  const packages = /* @__PURE__ */ new Map();
-  const skipped = { nonRegistry: 0, invalid: 0, duplicate: 0, optional: 0 };
-  const lockfileVersion = String(lockfile.lockfileVersion || "6.0");
-  const majorVersion = parseInt(lockfileVersion.split(".")[0], 10);
-  debug(`Parsing lockfile version ${lockfileVersion} (major: ${majorVersion})`);
-  if (lockfile.packages) {
-    for (const [key, value] of Object.entries(lockfile.packages)) {
-      if (skipOptional && value?.optional === true) {
-        skipped.optional++;
-        continue;
-      }
-      const packageInfo = parsePackageKey(key);
-      if (!packageInfo) {
-        skipped.nonRegistry++;
-        continue;
-      }
-      const { name, version } = packageInfo;
-      const packageId = `${name}@${version}`;
-      if (packages.has(packageId)) {
-        skipped.duplicate++;
-        continue;
-      }
-      let tarballUrl;
-      let integrity;
-      if (value?.resolution?.tarball) {
-        tarballUrl = value.resolution.tarball;
-        integrity = value.resolution.integrity;
-      } else if (value?.resolution?.integrity) {
-        tarballUrl = constructTarballUrl(name, version, registryUrl);
-        integrity = value.resolution.integrity;
-      } else if (value?.integrity) {
-        tarballUrl = constructTarballUrl(name, version, registryUrl);
-        integrity = value.integrity;
-      } else {
-        tarballUrl = constructTarballUrl(name, version, registryUrl);
-      }
-      packages.set(packageId, {
-        name,
-        version,
-        tarballUrl,
-        integrity,
-        dev: value?.dev === true,
-        optional: value?.optional === true
-      });
-    }
+  let docs;
+  try {
+    docs = yaml.loadAll(content).filter((doc) => !!doc && typeof doc === "object");
+  } catch (error) {
+    throw new Error(`\u89E3\u6790 lockfile \u5931\u8D25: ${error.message}`);
   }
-  if (majorVersion >= 9 && lockfile.snapshots) {
-    for (const [key, value] of Object.entries(lockfile.snapshots)) {
-      const packageInfo = parsePackageKey(key);
-      if (!packageInfo) continue;
-      const { name, version } = packageInfo;
-      const packageId = `${name}@${version}`;
-      if (packages.has(packageId)) continue;
-      packages.set(packageId, {
-        name,
-        version,
-        tarballUrl: constructTarballUrl(name, version, registryUrl),
-        integrity: value?.resolution?.integrity,
-        dev: value?.dev === true,
-        optional: value?.optional === true,
-        fromSnapshots: true
-      });
+  if (docs.length === 0) {
+    throw new Error("lockfile \u4E3A\u7A7A\u6216\u65E0\u6CD5\u89E3\u6790");
+  }
+  const excludedNames = new Set(excludePackages);
+  const isExcluded = (name) => excludedNames.has(name) || excludeScopes.some((scope) => scopeMatches(name, scope));
+  const registryFor = (name) => {
+    for (const [scope, registry] of Object.entries(scopeRegistries || {})) {
+      if (scopeMatches(name, scope)) return registry;
+    }
+    return registryUrl;
+  };
+  const packages = /* @__PURE__ */ new Map();
+  const skipped = { nonRegistry: 0, invalid: 0, duplicate: 0, optional: 0, excluded: 0 };
+  const lockfileVersion = String(docs[0].lockfileVersion || "6.0");
+  for (const lockfile of docs) {
+    const documentVersion = String(lockfile.lockfileVersion || lockfileVersion);
+    const majorVersion = parseInt(documentVersion.split(".")[0], 10);
+    debug(`Parsing lockfile version ${documentVersion} (major: ${majorVersion})`);
+    if (lockfile.packages) {
+      for (const [key, value] of Object.entries(lockfile.packages)) {
+        if (skipOptional && value?.optional === true) {
+          skipped.optional++;
+          continue;
+        }
+        const packageInfo = parsePackageKey(key);
+        if (!packageInfo) {
+          skipped.nonRegistry++;
+          continue;
+        }
+        const { name, version } = packageInfo;
+        if (isExcluded(name)) {
+          skipped.excluded++;
+          continue;
+        }
+        const packageId = `${name}@${version}`;
+        if (packages.has(packageId)) {
+          skipped.duplicate++;
+          continue;
+        }
+        const registry = registryFor(name);
+        let tarballUrl;
+        let integrity;
+        if (value?.resolution?.tarball) {
+          tarballUrl = value.resolution.tarball;
+          integrity = value.resolution.integrity;
+        } else if (value?.resolution?.integrity) {
+          tarballUrl = constructTarballUrl(name, version, registry);
+          integrity = value.resolution.integrity;
+        } else if (value?.integrity) {
+          tarballUrl = constructTarballUrl(name, version, registry);
+          integrity = value.integrity;
+        } else {
+          tarballUrl = constructTarballUrl(name, version, registry);
+        }
+        packages.set(packageId, {
+          name,
+          version,
+          tarballUrl,
+          registryUrl: registry,
+          integrity,
+          dev: value?.dev === true,
+          optional: value?.optional === true
+        });
+      }
+    }
+    if (majorVersion >= 9 && lockfile.snapshots) {
+      for (const [key, value] of Object.entries(lockfile.snapshots)) {
+        const packageInfo = parsePackageKey(key);
+        if (!packageInfo) continue;
+        const { name, version } = packageInfo;
+        if (isExcluded(name)) {
+          skipped.excluded++;
+          continue;
+        }
+        const packageId = `${name}@${version}`;
+        if (packages.has(packageId)) continue;
+        const registry = registryFor(name);
+        packages.set(packageId, {
+          name,
+          version,
+          tarballUrl: constructTarballUrl(name, version, registry),
+          registryUrl: registry,
+          integrity: value?.resolution?.integrity,
+          dev: value?.dev === true,
+          optional: value?.optional === true,
+          fromSnapshots: true
+        });
+      }
     }
   }
   debug(`Parsed ${packages.size} packages from lockfile`);
   debug(
-    `Skipped: ${skipped.nonRegistry} non-registry, ${skipped.invalid} invalid, ${skipped.duplicate} duplicate, ${skipped.optional} optional`
+    `Skipped: ${skipped.nonRegistry} non-registry, ${skipped.invalid} invalid, ${skipped.duplicate} duplicate, ${skipped.optional} optional, ${skipped.excluded} excluded`
   );
   return { packages, skipped, lockfileVersion };
 }
@@ -1610,6 +1654,7 @@ async function downloadPackage(name, version, tarballUrl, outputDir, options = {
 
 // src/commands/fetch.ts
 init_logger();
+init_http();
 init_validation();
 init_progress();
 async function fetchDependencies(config = {}) {
@@ -1624,6 +1669,9 @@ async function fetchDependencies(config = {}) {
     registryUrl,
     registryStatePath,
     skipOptional,
+    excludeScopes = [],
+    excludePackages = [],
+    scopeRegistries = {},
     debug: debugEnabled
   } = finalConfig;
   if (debugEnabled) {
@@ -1640,7 +1688,13 @@ async function fetchDependencies(config = {}) {
     printInfo("Options", "Skipping optional dependencies");
   }
   const parseSpinner = createSpinner("Parsing lockfile...");
-  const { packages } = await parseLockfile(lockfilePath, { registryUrl, skipOptional });
+  const { packages } = await parseLockfile(lockfilePath, {
+    registryUrl,
+    skipOptional,
+    excludeScopes,
+    excludePackages,
+    scopeRegistries
+  });
   parseSpinner.succeed(`Found ${chalk4.bold(packages.size)} packages in lockfile`);
   let packagesToFetch = packages;
   let preExistingInRegistry = 0;
@@ -1704,7 +1758,10 @@ async function fetchDependencies(config = {}) {
   let skipped = preExistingFiles;
   const downloadPromises = packagesArray.map(
     (pkg) => limit(async () => {
-      const result = await downloadPackage(pkg.name, pkg.version, pkg.tarballUrl, outputDir);
+      const packageAuth = await getAuthHeader(pkg.registryUrl || registryUrl);
+      const result = await downloadPackage(pkg.name, pkg.version, pkg.tarballUrl, outputDir, {
+        authHeader: packageAuth
+      });
       if (result.status === Status.SUCCESS) {
         downloaded++;
         progress.success();
@@ -2044,6 +2101,7 @@ async function publishPackages(config = {}) {
     skipExisting,
     dryRun,
     timeout,
+    publishReportPath,
     debug: debugEnabled
   } = finalConfig;
   if (debugEnabled) {
@@ -2160,6 +2218,7 @@ Use a local registry like Verdaccio instead.`
   const limit = pLimit3(concurrency);
   const progress = new ProgressTracker("Publishing", tarballs.length, preSkippedCount);
   const errors = [];
+  const publishedList = [];
   let published = 0;
   let skipped = preSkippedCount;
   await Promise.all(
@@ -2182,6 +2241,12 @@ Use a local registry like Verdaccio instead.`
           if (result.status === Status.SUCCESS) {
             published++;
             progress.success();
+            const publishedName = result.name || cached?.info.name;
+            const publishedVersion = result.version || cached?.info.version;
+            if (publishedName && publishedVersion) {
+              publishedList.push({ name: publishedName, version: publishedVersion });
+              console.log(chalk5.green(`\u2705 published: ${publishedName}@${publishedVersion}`));
+            }
           } else if (result.status === Status.SKIPPED) {
             skipped++;
             progress.skip();
@@ -2208,6 +2273,8 @@ Use a local registry like Verdaccio instead.`
             if (result.status === Existence.EXISTS) {
               falseNegatives++;
               published++;
+              publishedList.push({ name: error.name, version: error.version });
+              console.log(chalk5.green(`\u2705 published: ${error.name}@${error.version}\uFF08404 \u590D\u6838\u5DF2\u5B58\u5728\uFF09`));
               return;
             }
           }
@@ -2254,6 +2321,19 @@ Use a local registry like Verdaccio instead.`
     report,
     { spaces: 2 }
   );
+  if (publishReportPath) {
+    const reportAbsolute = path6.resolve(process.cwd(), publishReportPath);
+    await fs9.ensureDir(path6.dirname(reportAbsolute));
+    const publishedReport = {
+      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+      registry: registryUrl,
+      dryRun,
+      publishedCount: published,
+      packages: publishedList
+    };
+    await fs9.writeJson(reportAbsolute, publishedReport, { spaces: 2 });
+    console.log(chalk5.gray(`\u{1F4C4} Published package list saved to: ${publishReportPath}`));
+  }
   printSummary({
     total: tarballs.length,
     [dryRun ? "wouldPublish" : "published"]: published,
