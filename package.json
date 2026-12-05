@@ -1,0 +1,56 @@
+{
+  "name": "pnpm-airgap-next",
+  "version": "2.6.0",
+  "description": "Transfer pnpm project dependencies between online and offline environments. Fork-enhanced from pnpm-airgap 2.5.0: multi-document lockfile parsing, scope routing/exclusion, interactive auth, and structured publish report.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "pnpm-airgap-next": "dist/cli.cjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "start": "node dist/cli.cjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "node dist/cli.cjs --version"
+  },
+  "keywords": [
+    "pnpm",
+    "offline",
+    "airgap",
+    "air-gapped",
+    "verdaccio",
+    "nexus",
+    "npm",
+    "registry",
+    "dependencies",
+    "mirror",
+    "sync"
+  ],
+  "author": "Fork of Reem Assaf's pnpm-airgap (https://github.com/ReemX/pnpm-airgap)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ReemX/pnpm-airgap.git"
+  },
+  "homepage": "https://github.com/ReemX/pnpm-airgap#readme",
+  "bugs": {
+    "url": "https://github.com/ReemX/pnpm-airgap/issues"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "^8.1.0",
+    "axios": "^1.13.2",
+    "chalk": "^5.6.2",
+    "commander": "^14.0.2",
+    "fs-extra": "^11.3.3",
+    "js-yaml": "^4.1.1",
+    "ora": "^9.0.0",
+    "p-limit": "^7.2.0"
+  }
+}
