@@ -61,6 +61,13 @@ jobs:
 
       - name: Publish
         run: npm publish --access public
+        env:
+          # actions/setup-node writes `//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}`
+          # into .npmrc from `registry-url`. Nothing supplied that variable, so the
+          # placeholder expanded to an empty token and npm answered the PUT with
+          # 404 — npm reports missing publish permission as 404, not 401.
+          # Requires an npm Automation token stored as the NPM_TOKEN repo secret.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Tag the release
         run: |
