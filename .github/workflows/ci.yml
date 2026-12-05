@@ -20,7 +20,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # On pull_request events the default is github.sha — the synthetic
+          # merge commit under refs/pull/N/merge. GitHub recomputes that ref
+          # whenever the branch moves, and a queued run then dies in checkout
+          # with "couldn't find remote ref".
+          #
+          # Passing a raw SHA here does not help either: checkout treats any
+          # non-`refs/` input as a branch or tag name and builds
+          # `+refs/heads/<input>*`, so a SHA becomes a nonexistent branch. A
+          # branch name makes it fetch `refs/heads/<branch>` and check out its
+          # tip — which is exactly what we want to test.
+          ref: ${{ github.head_ref || github.ref_name }}
 
       - uses: pnpm/action-setup@v6
 
