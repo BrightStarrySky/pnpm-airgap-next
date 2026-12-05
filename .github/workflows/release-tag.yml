@@ -1,0 +1,92 @@
+name: Create Release From Tag
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  make-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate structured Release Notes
+        id: notes
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+          if [ -n "$PREV_TAG" ]; then
+            RANGE="${PREV_TAG}..HEAD"
+          else
+            RANGE="HEAD"
+          fi
+
+          FEAT=()
+          FIX=()
+          DOCS=()
+          REFACTOR=()
+          PERF=()
+          TEST=()
+          CHORE=()
+          OTHER=()
+
+          COMMITS=$(git log "$RANGE" --no-merges --pretty=format:"%s")
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            case "$line" in
+              feat:*)            FEAT+=("$line") ;;
+              fix:*)              FIX+=("$line") ;;
+              docs:*)             DOCS+=("$line") ;;
+              refactor:*)         REFACTOR+=("$line") ;;
+              perf:*)             PERF+=("$line") ;;
+              test:*)             TEST+=("$line") ;;
+              chore:*)            CHORE+=("$line") ;;
+              *)                  OTHER+=("$line") ;;
+            esac
+          done <<< "$COMMITS"
+
+          NOTES=""
+          append_section() {
+            local title="$1"; shift
+            local arr=("$@")
+            [ ${#arr[@]} -eq 0 ] && return
+            NOTES="${NOTES}### ${title}"$'\n'
+            for item in "${arr[@]}"; do
+              NOTES="${NOTES}- ${item}"$'\n'
+            done
+            NOTES="${NOTES}"$'\n'
+          }
+
+          append_section "🚀 New Features" "${FEAT[@]}"
+          append_section "🐛 Bug Fixes" "${FIX[@]}"
+          append_section "📝 Documentation" "${DOCS[@]}"
+          append_section "♻️ Refactor" "${REFACTOR[@]}"
+          append_section "⚡ Performance" "${PERF[@]}"
+          append_section "✅ Tests" "${TEST[@]}"
+          append_section "🔧 Chore" "${CHORE[@]}"
+          append_section "📦 Other" "${OTHER[@]}"
+
+          if [ -z "$NOTES" ]; then
+            NOTES="No structured commits detected in this release."
+          fi
+
+          echo "notes<<EOF" >> "$GITHUB_OUTPUT"
+          echo "$NOTES" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          body: ${{ steps.notes.outputs.notes }}
+          generate_release_notes: false
+          # files: |
+          #   dist/cli.cjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
