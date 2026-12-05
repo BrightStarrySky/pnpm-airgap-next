@@ -44,7 +44,7 @@ export async function validateDirectory(dirPath: string, description = 'Director
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new Error(`${description} not found: ${dirPath}`);
+      throw new Error(`${description} not found: ${dirPath}`, { cause: error });
     }
     throw error;
   }
@@ -61,7 +61,7 @@ export async function validateFile(filePath: string, description = 'File'): Prom
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new Error(`${description} not found: ${filePath}`);
+      throw new Error(`${description} not found: ${filePath}`, { cause: error });
     }
     throw error;
   }
