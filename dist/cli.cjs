@@ -1,37 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// 根治 DEP0169：内嵌依赖（form-data / proxy-from-env / follow-redirects）原本调用 Node
-// legacy `url.parse()`，该 API 已被 Node 标记弃用。这里在模块加载前把 `require("url").parse`
-// 替换为基于 WHATWG `new URL()` 的兼容实现，输出对齐 legacy url.parse 的字段形态；
-// 不再经过 legacy 解析器，从根源上消除弃用告警，而不是在告警输出层屏蔽。
-(function () {
-  var urlModule = require("url");
-  urlModule.parse = function legacyParseCompat(input) {
-    if (input == null) return {};
-    if (typeof input !== "string") return input; // 已是 URL 对象/配置对象则原样返回
-    var u;
-    try {
-      u = new URL(input);
-    } catch (parseErr) {
-      return {};
-    }
-    var auth = u.username || u.password ? (u.password ? u.username + ":" + u.password : u.username) : null;
-    return {
-      href: u.href,
-      protocol: u.protocol,
-      auth: auth,
-      host: u.host,
-      hostname: u.hostname,
-      port: u.port || "",
-      pathname: u.pathname,
-      path: u.pathname + u.search,
-      search: u.search || "",
-      query: u.search ? u.search.slice(1) : "",
-      hash: u.hash || "",
-      slashes: true
-    };
-  };
-})();
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -6434,6 +6402,9 @@ var init_constants = __esm({
         registryUrl: "https://registry.npmjs.org",
         registryStatePath: null,
         skipOptional: false,
+        excludeScopes: [],
+        excludePackages: [],
+        scopeRegistries: {},
         debug: false
       },
       publish: {
@@ -6442,6 +6413,7 @@ var init_constants = __esm({
         concurrency: 8,
         skipExisting: true,
         dryRun: false,
+        publishReportPath: null,
         debug: false
       },
       sync: {
@@ -9255,38 +9227,30 @@ async function parseLockfile(lockfilePath, options = {}) {
     scopeRegistries = {}
   } = options;
   const content = await import_fs_extra2.default.readFile(lockfilePath, "utf8");
-  // pnpm 11/12 在声明 packageManager / devEngines 时会输出多文档 lockfile：
-  // 第一段为 pnpm 自举工具链（packageManagerDependencies + @pnpm/* / @reflink/* 等），
-  // 第二段为业务依赖闭包。用 loadAll 读取全部文档并合并，避免
-  // "expected a single document in the stream, but found more"。
-  let docs = [];
+  let docs;
   try {
-    docs = jsYaml.loadAll(content).filter((d) => d && typeof d === "object");
-  } catch (yamlErr) {
-    throw new Error(`解析 lockfile 失败: ${yamlErr.message}`);
+    docs = jsYaml.loadAll(content).filter((doc) => !!doc && typeof doc === "object");
+  } catch (error2) {
+    throw new Error(`\u89E3\u6790 lockfile \u5931\u8D25: ${error2.message}`);
   }
   if (docs.length === 0) {
-    throw new Error("lockfile 为空或无法解析");
+    throw new Error("lockfile \u4E3A\u7A7A\u6216\u65E0\u6CD5\u89E3\u6790");
   }
-  // 排除规则：excludePackages 精确匹配包名；excludeScopes 按 scope 匹配（@scope 或 @scope/xxx）
-  const excludedSet = new Set(excludePackages);
-  const isExcluded = (name) =>
-    excludedSet.has(name) || excludeScopes.some((s) => scopeMatches(name, s));
-  // scope 级私有源路由：命中 scopeRegistries 中某个 scope 的包，用对应 registry 拼 tarball
+  const excludedNames = new Set(excludePackages);
+  const isExcluded = (name) => excludedNames.has(name) || excludeScopes.some((scope) => scopeMatches(name, scope));
   const registryFor = (name) => {
-    for (const [scope, reg] of Object.entries(scopeRegistries || {})) {
-      if (scopeMatches(name, scope)) return reg;
+    for (const [scope, registry] of Object.entries(scopeRegistries || {})) {
+      if (scopeMatches(name, scope)) return registry;
     }
     return registryUrl;
   };
   const packages = /* @__PURE__ */ new Map();
   const skipped = { nonRegistry: 0, invalid: 0, duplicate: 0, optional: 0, excluded: 0 };
   const lockfileVersion = String(docs[0].lockfileVersion || "6.0");
-  debug(`Parsing lockfile version ${lockfileVersion} (docs: ${docs.length})`);
-
   for (const lockfile of docs) {
-    const lv = String(lockfile.lockfileVersion || lockfileVersion);
-    const majorVersion = parseInt(lv.split(".")[0], 10);
+    const documentVersion = String(lockfile.lockfileVersion || lockfileVersion);
+    const majorVersion = parseInt(documentVersion.split(".")[0], 10);
+    debug(`Parsing lockfile version ${documentVersion} (major: ${majorVersion})`);
     if (lockfile.packages) {
       for (const [key, value] of Object.entries(lockfile.packages)) {
         if (skipOptional && value?.optional === true) {
@@ -9308,26 +9272,26 @@ async function parseLockfile(lockfilePath, options = {}) {
           skipped.duplicate++;
           continue;
         }
-        const reg = registryFor(name);
+        const registry = registryFor(name);
         let tarballUrl;
         let integrity;
         if (value?.resolution?.tarball) {
           tarballUrl = value.resolution.tarball;
           integrity = value.resolution.integrity;
         } else if (value?.resolution?.integrity) {
-          tarballUrl = constructTarballUrl(name, version, reg);
+          tarballUrl = constructTarballUrl(name, version, registry);
           integrity = value.resolution.integrity;
         } else if (value?.integrity) {
-          tarballUrl = constructTarballUrl(name, version, reg);
+          tarballUrl = constructTarballUrl(name, version, registry);
           integrity = value.integrity;
         } else {
-          tarballUrl = constructTarballUrl(name, version, reg);
+          tarballUrl = constructTarballUrl(name, version, registry);
         }
         packages.set(packageId, {
           name,
           version,
           tarballUrl,
-          registryUrl: reg,
+          registryUrl: registry,
           integrity,
           dev: value?.dev === true,
           optional: value?.optional === true
@@ -9345,12 +9309,12 @@ async function parseLockfile(lockfilePath, options = {}) {
         }
         const packageId = `${name}@${version}`;
         if (packages.has(packageId)) continue;
-        const reg = registryFor(name);
+        const registry = registryFor(name);
         packages.set(packageId, {
           name,
           version,
-          tarballUrl: constructTarballUrl(name, version, reg),
-          registryUrl: reg,
+          tarballUrl: constructTarballUrl(name, version, registry),
+          registryUrl: registry,
           integrity: value?.resolution?.integrity,
           dev: value?.dev === true,
           optional: value?.optional === true,
@@ -25257,93 +25221,6 @@ async function getAuthHeader(registryUrl) {
     return null;
   }
 }
-// 交互式录入 Nexus 账号密码（仅终端 TTY 可用；密码不回显，凭据只留在当前进程内存，不落盘）
-// 单个 data 监听器 + 状态机，避免两次读取切换监听器时丢失缓冲输入。
-async function promptBasicAuth() {
-  if (!process.stdin.isTTY) {
-    throw new Error("--auth-prompt 需要交互式终端；CI / 非 TTY 环境请改用 .npmrc 或环境变量鉴权");
-  }
-  const stdin = process.stdin;
-  const supportsRaw = typeof stdin.setRawMode === "function";
-  stdin.setEncoding("utf8");
-  stdin.resume();
-  return new Promise((resolve, reject) => {
-    let stage = "user";
-    let user = "";
-    let pass = "";
-    // 用户名按 \r 换行后，吞掉紧随的 \n（CRLF 情况下二者在同一输入块中，
-    // 否则 \n 会被当成密码回车，在密码还没输入时直接判“密码不能为空”）。
-    let pendingLF = false;
-    // 一开始就进入 raw 模式，用户名 / 密码全程逐字符读取；
-    // 避免中途从 canonical 行缓冲切到 raw 时，残留换行被误判为密码回车。
-    if (supportsRaw) stdin.setRawMode(true);
-    const cleanup = () => {
-      stdin.removeListener("data", onData);
-      if (supportsRaw) stdin.setRawMode(false);
-    };
-    process.stdout.write("Nexus Username: ");
-    const onData = (chunk) => {
-      for (const char of String(chunk)) {
-        if (char === "\u0003") {
-          cleanup();
-          process.exit(130);
-        }
-
-        if (stage === "user") {
-          if (char === "\r" || char === "\n") {
-            user = user.trim();
-            if (!user) {
-              cleanup();
-              reject(new Error("用户名不能为空"));
-              return;
-            }
-            stage = "pass";
-            pendingLF = char === "\r";
-            process.stdout.write("\nNexus Password: ");
-            continue;
-          }
-          if (char === "\u007f" || char === "\b") {
-            user = user.slice(0, -1);
-            process.stdout.write("\b \b");
-            continue;
-          }
-          user += char;
-          process.stdout.write(char);
-          continue;
-        }
-
-        // stage === "pass"（raw 模式，密码不回显）
-        if (pendingLF) {
-          pendingLF = false;
-          if (char === "\n") continue;
-        }
-        if (char === "\r" || char === "\n") {
-          cleanup();
-          process.stdout.write("\n");
-          if (!pass) {
-            reject(new Error("密码不能为空"));
-            return;
-          }
-          resolve({ username: user, password: pass });
-          continue;
-        }
-        if (char === "\u007f" || char === "\b") {
-          pass = pass.slice(0, -1);
-          continue;
-        }
-        pass += char;
-      }
-    };
-    stdin.on("data", onData);
-  });
-}
-// 交互凭据优先注入鉴权缓存，覆盖 .npmrc / 环境变量中的旧凭据；后续 getAuthHeader 直接命中缓存
-async function applyPromptAuth(registryUrl) {
-  const { username, password } = await promptBasicAuth();
-  const header = `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`;
-  authHeaderCache.set(registryUrl, header);
-  debug(`Resolved Basic auth via interactive prompt for ${registryUrl}`);
-}
 async function verifyAuth(registryUrl) {
   const authHeader = await getAuthHeader(registryUrl);
   if (authHeader) {
@@ -25379,6 +25256,83 @@ function calculateBackoffDelay(attempt, initialDelay = RETRY.INITIAL_BACKOFF, ma
 }
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+async function promptBasicAuth() {
+  if (!process.stdin.isTTY) {
+    throw new Error("--auth-prompt \u9700\u8981\u4EA4\u4E92\u5F0F\u7EC8\u7AEF\uFF1BCI / \u975E TTY \u73AF\u5883\u8BF7\u6539\u7528 .npmrc \u6216\u73AF\u5883\u53D8\u91CF\u9274\u6743");
+  }
+  const stdin = process.stdin;
+  const supportsRaw = typeof stdin.setRawMode === "function";
+  stdin.setEncoding("utf8");
+  stdin.resume();
+  return new Promise((resolve, reject) => {
+    let stage = "user";
+    let user = "";
+    let pass = "";
+    let pendingLF = false;
+    if (supportsRaw) stdin.setRawMode(true);
+    const cleanup = () => {
+      stdin.removeListener("data", onData);
+      if (supportsRaw) stdin.setRawMode(false);
+    };
+    process.stdout.write("Nexus Username: ");
+    const onData = (chunk) => {
+      for (const char of String(chunk)) {
+        if (char === "") {
+          cleanup();
+          process.exit(130);
+        }
+        if (stage === "user") {
+          if (char === "\r" || char === "\n") {
+            user = user.trim();
+            if (!user) {
+              cleanup();
+              reject(new Error("\u7528\u6237\u540D\u4E0D\u80FD\u4E3A\u7A7A"));
+              return;
+            }
+            stage = "pass";
+            pendingLF = char === "\r";
+            process.stdout.write("\nNexus Password: ");
+            continue;
+          }
+          if (char === "\x7F" || char === "\b") {
+            user = user.slice(0, -1);
+            process.stdout.write("\b \b");
+            continue;
+          }
+          user += char;
+          process.stdout.write(char);
+          continue;
+        }
+        if (pendingLF) {
+          pendingLF = false;
+          if (char === "\n") continue;
+        }
+        if (char === "\r" || char === "\n") {
+          cleanup();
+          process.stdout.write("\n");
+          if (!pass) {
+            reject(new Error("\u5BC6\u7801\u4E0D\u80FD\u4E3A\u7A7A"));
+            return;
+          }
+          resolve({ username: user, password: pass });
+          continue;
+        }
+        if (char === "\x7F" || char === "\b") {
+          pass = pass.slice(0, -1);
+          continue;
+        }
+        pass += char;
+      }
+    };
+    stdin.on("data", onData);
+  });
+}
+async function applyPromptAuth(registryUrl) {
+  const { username, password } = await promptBasicAuth();
+  const header = `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`;
+  authHeaderCache.set(registryUrl, header);
+  debug(`Resolved Basic auth via interactive prompt for ${registryUrl}`);
 }
 var import_http4, import_https2, import_path, import_os, import_child_process, import_util3, import_fs, import_promises, execAsync, authHeaderCache, httpAgent, httpsAgent, isUsable, pickUsable;
 var init_http2 = __esm({
@@ -28983,6 +28937,39 @@ var require_lib2 = __commonJS({
   }
 });
 
+// src/utils/url-compat.ts
+var import_node_url = __toESM(require("url"), 1);
+var urlModule = import_node_url.default;
+if (!urlModule.__legacyParseCompatInstalled) {
+  urlModule.parse = function legacyParseCompat(input) {
+    if (input == null) return {};
+    if (typeof input !== "string") return input;
+    let parsed;
+    try {
+      parsed = new URL(input);
+    } catch {
+      return {};
+    }
+    const hasCredentials = parsed.username !== "" || parsed.password !== "";
+    const auth = hasCredentials ? parsed.password ? `${parsed.username}:${parsed.password}` : parsed.username : null;
+    return {
+      href: parsed.href,
+      protocol: parsed.protocol,
+      auth,
+      host: parsed.host,
+      hostname: parsed.hostname,
+      port: parsed.port || "",
+      pathname: parsed.pathname,
+      path: parsed.pathname + parsed.search,
+      search: parsed.search || "",
+      query: parsed.search ? parsed.search.slice(1) : "",
+      hash: parsed.hash || "",
+      slashes: true
+    };
+  };
+  urlModule.__legacyParseCompatInstalled = true;
+}
+
 // node_modules/.pnpm/commander@14.0.2/node_modules/commander/esm.mjs
 var import_index = __toESM(require_commander(), 1);
 var {
@@ -29254,6 +29241,7 @@ async function downloadPackage(name, version, tarballUrl, outputDir, options = {
 
 // src/commands/fetch.ts
 init_logger();
+init_http2();
 init_validation();
 init_progress();
 async function fetchDependencies(config2 = {}) {
@@ -29357,8 +29345,10 @@ async function fetchDependencies(config2 = {}) {
   let skipped = preExistingFiles;
   const downloadPromises = packagesArray.map(
     (pkg) => limit(async () => {
-      const pkgAuth = await getAuthHeader(pkg.registryUrl || registryUrl);
-      const result = await downloadPackage(pkg.name, pkg.version, pkg.tarballUrl, outputDir, { authHeader: pkgAuth });
+      const packageAuth = await getAuthHeader(pkg.registryUrl || registryUrl);
+      const result = await downloadPackage(pkg.name, pkg.version, pkg.tarballUrl, outputDir, {
+        authHeader: packageAuth
+      });
       if (result.status === Status.SUCCESS) {
         downloaded++;
         progress.success();
@@ -29838,11 +29828,11 @@ Use a local registry like Verdaccio instead.`
           if (result.status === Status.SUCCESS) {
             published++;
             progress.success();
-            const pubName = result.name || cached?.info.name;
-            const pubVersion = result.version || cached?.info.version;
-            if (pubName && pubVersion) {
-              publishedList.push({ name: pubName, version: pubVersion });
-              console.log(source_default.green(`✅ published: ${pubName}@${pubVersion}`));
+            const publishedName = result.name || cached?.info.name;
+            const publishedVersion = result.version || cached?.info.version;
+            if (publishedName && publishedVersion) {
+              publishedList.push({ name: publishedName, version: publishedVersion });
+              console.log(source_default.green(`\u2705 published: ${publishedName}@${publishedVersion}`));
             }
           } else if (result.status === Status.SKIPPED) {
             skipped++;
@@ -29871,7 +29861,7 @@ Use a local registry like Verdaccio instead.`
               falseNegatives++;
               published++;
               publishedList.push({ name: error2.name, version: error2.version });
-              console.log(source_default.green(`✅ published: ${error2.name}@${error2.version}（404 复核已存在）`));
+              console.log(source_default.green(`\u2705 published: ${error2.name}@${error2.version}\uFF08404 \u590D\u6838\u5DF2\u5B58\u5728\uFF09`));
               return;
             }
           }
@@ -29919,17 +29909,17 @@ Use a local registry like Verdaccio instead.`
     { spaces: 2 }
   );
   if (publishReportPath) {
-    const reportAbs = import_path6.default.resolve(process.cwd(), publishReportPath);
-    await import_fs_extra6.default.ensureDir(import_path6.default.dirname(reportAbs));
-    const publishReport = {
-      timestamp: new Date().toISOString(),
+    const reportAbsolute = import_path6.default.resolve(process.cwd(), publishReportPath);
+    await import_fs_extra6.default.ensureDir(import_path6.default.dirname(reportAbsolute));
+    const publishedReport = {
+      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
       registry: registryUrl,
       dryRun,
       publishedCount: published,
       packages: publishedList
     };
-    await import_fs_extra6.default.writeJson(reportAbs, publishReport, { spaces: 2 });
-    console.log(source_default.gray(`\uD83D\uDCC4 Published package list saved to: ${publishReportPath}`));
+    await import_fs_extra6.default.writeJson(reportAbsolute, publishedReport, { spaces: 2 });
+    console.log(source_default.gray(`\u{1F4C4} Published package list saved to: ${publishReportPath}`));
   }
   printSummary({
     total: tarballs.length,
@@ -32764,6 +32754,7 @@ async function runInteractiveMode() {
 }
 
 // src/cli.ts
+init_http2();
 init_constants();
 var packageVersion = "2.6.0";
 var program2 = new Command();
