@@ -173,7 +173,7 @@ export async function parseLockfile(
   try {
     docs = yaml.loadAll(content).filter((doc): doc is LockfileData => !!doc && typeof doc === 'object');
   } catch (error) {
-    throw new Error(`解析 lockfile 失败: ${(error as Error).message}`);
+    throw new Error(`解析 lockfile 失败: ${(error as Error).message}`, { cause: error });
   }
   if (docs.length === 0) {
     throw new Error('lockfile 为空或无法解析');
