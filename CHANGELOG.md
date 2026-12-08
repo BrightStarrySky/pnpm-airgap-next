@@ -2,6 +2,23 @@
 
 本项目基于 [`pnpm-airgap`](https://github.com/ReemX/pnpm-airgap) `2.5.0` 内核 fork 增强，版本号遵循语义化版本（SemVer）。
 
+## [2.6.3] - 2026-12-08
+
+本版本不改变 CLI 行为，补上发布流水线的一道校验：发布动作报成功但 registry 还读不到该版本时，不再继续打 tag 和建 Release。
+
+### Added
+
+- **发布后校验**：`release.yml` 在 `Publish` 与 `Tag the release` 之间新增 `Verify the version reached the registry`。首次立即探测，之后每 30 秒一次、共 12 次（约 6 分钟），轮询 `https://registry.npmjs.org/<name>/<version>`；超时则打 `::error` 并失败，**阻断打 tag 与建 Release**，避免 tag 指向一个真正读不到的版本。等待预算的依据是 2.6.2 的实测：版本在 `07:00:52Z` 才可读，而此前数分钟的读请求仍返回 `404`——属 registry 读侧滞后，不是发布失败。
+
+### Changed
+
+- **打 tag 幂等**：远端已存在同名 tag 时打印提示并跳过，不再让 `git tag` 以 "already exists" 失败。此前重跑会在最后一步变红，尽管发布本身成功。
+
+### Compatibility
+
+- 仅 CI 变化：CLI 子命令、配置项、鉴权回退链与产物行为不变，运行时依赖无变化。
+- 发布耗时：发布正常时首次探测即通过，无额外等待；仅在 registry 读滞后时最多等待 6 分钟。
+
 ## [2.6.2] - 2026-12-08
 
 本版本不改变 CLI 行为，只调整发布流水线：npm 发布从长期 token 改为 OIDC 可信发布，GitHub Release 的创建并入同一次发布运行，并给发布失败补上可远程诊断的自报错。
