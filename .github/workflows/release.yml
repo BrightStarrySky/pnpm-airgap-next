@@ -120,12 +120,44 @@ jobs:
           fi
           exit 1
 
+      # npm publish exiting 0 does not prove the version is live: a trusted
+      # publisher that only allows `npm stage publish` accepts the upload and
+      # keeps it out of versions/dist-tags. 2.6.2 hit exactly that — exit 0, tag
+      # and Release created, nothing on npm. Fail closed before tagging.
+      - name: Verify the version reached the registry
+        shell: bash
+        run: |
+          NAME=$(node -p "require('./package.json').name")
+          VERSION=$(node -p "require('./package.json').version")
+          # scoped names carry a slash that must be percent-encoded in the path
+          SLUG=$(node -p "const n=require('./package.json').name; n.startsWith('@') ? n.replace('/','%2f') : n")
+          URL="https://registry.npmjs.org/$SLUG/$VERSION"
+          # Registry reads lag behind the PUT: 2.6.2 was recorded at 07:00:52Z
+          # and yet read requests answered 404 for minutes around it. Budget ~5
+          # minutes before calling it a failure, so a slow read is not mistaken
+          # for a failed publish.
+          for i in $(seq 1 20); do
+            if curl -fsS "$URL" > /dev/null; then
+              echo "registry confirms $NAME@$VERSION after $((i-1)) retries"
+              exit 0
+            fi
+            echo "attempt $i/20: $URL not resolvable yet"
+            sleep 15
+          done
+          echo "::error title=publish did not reach the registry::$NAME@$VERSION still 404s after publish. The upload was accepted but the version is not live - a trusted publisher that only allows 'npm stage publish' does exactly this. Check that connection's 'Allow npm publish'."
+          exit 1
+
       - name: Tag the release
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git tag "v${{ needs.check.outputs.version }}"
-          git push origin "v${{ needs.check.outputs.version }}"
+          TAG="v${{ needs.check.outputs.version }}"
+          if git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
+            echo "tag $TAG already exists on origin; leaving it untouched"
+            exit 0
+          fi
+          git tag "$TAG"
+          git push origin "$TAG"
 
       # A tag pushed with GITHUB_TOKEN does not start another workflow run —
       # GitHub suppresses events raised by the token to avoid recursion. So the
