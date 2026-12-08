@@ -35974,7 +35974,7 @@ async function saveConfig() {
   } catch {
   }
 }
-var VERSION3 = "2.6.1";
+var VERSION3 = "2.6.2";
 function getBanner() {
   const versionStr = `v${VERSION3}`;
   const line1Content = `pnpm-airgap-next ${versionStr}`;
@@ -36492,7 +36492,7 @@ async function runInteractiveMode() {
 // src/cli.ts
 init_http2();
 init_constants();
-var packageVersion = "2.6.1";
+var packageVersion = "2.6.2";
 var program2 = new Command();
 program2.name("pnpm-airgap-next").description("Transfer pnpm dependencies between online and offline environments").version(packageVersion);
 program2.command("fetch").description("Fetch all dependencies from pnpm lockfile").option("-c, --config <path>", "Path to config file").option("-l, --lockfile <path>", "Path to pnpm-lock.yaml").option("-o, --output <path>", "Output directory for packages").option("-r, --registry <url>", "Source registry URL").option("--registry-state <path>", "Registry state file for incremental fetching").option("--skip-optional", "Skip optional dependencies").option("--concurrency <number>", "Concurrent downloads", parseInt).option("--debug", "Enable debug output").action(async (options) => {

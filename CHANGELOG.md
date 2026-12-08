@@ -2,6 +2,30 @@
 
 本项目基于 [`pnpm-airgap`](https://github.com/ReemX/pnpm-airgap) `2.5.0` 内核 fork 增强，版本号遵循语义化版本（SemVer）。
 
+## [2.6.2] - 2026-12-08
+
+本版本不改变 CLI 行为，只调整发布流水线：npm 发布从长期 token 改为 OIDC 可信发布，并把 GitHub Release 的创建并入同一次发布运行。
+
+### Changed
+
+- **npm 发布改为 OIDC 可信发布**：`.github/workflows/release.yml` 的 `publish` job 重新声明 `id-token: write`，`Publish` 步骤不再注入 `NODE_AUTH_TOKEN`，改由 npm CLI 用 GitHub Actions 签发的短期 OIDC 令牌向 registry 换取发布凭据；仓库不再需要保存长期 npm token，发布自动附带 provenance 证明。
+- **发布前置校验**：`release.yml` 新增 `Check npm CLI supports trusted publishing` 步骤，在安装依赖前校验 npm ≥ 11.5.1（可信发布的下限），低于下限立即失败并给出可读原因，避免落到 `ENEEDAUTH` / 404 这类难诊断的报错。
+- **GitHub Release 并入发布运行**：`release.yml` 在打 tag 之后直接调用 `softprops/action-gh-release@v2` 创建 Release。用 `GITHUB_TOKEN` 推的 tag 不会触发 `release-tag.yml`（GitHub 会抑制由该 token 引发的事件），2.6.1 因此有 tag 和 npm 包却没有对应的 Release。
+- **移除两处无效的 `GITHUB_TOKEN` env**：`release.yml` 与 `release-tag.yml` 都曾给 `action-gh-release` 传 `env: GITHUB_TOKEN`，但该 action 的 `token` 输入默认取 `${{ github.token }}` 且优先于同名环境变量，这两处从未生效。授权由 job / workflow 级 `permissions: contents: write` 提供，删除不改变行为。
+
+### Added
+
+- **README 补充配套模板仓库说明**：新增 `nexus-airgap-template` 小节，说明用途与仓库链接。
+
+### Docs
+
+- **`.gitignore` 补充忽略规则**。
+
+### Compatibility
+
+- CLI 子命令、配置项、鉴权回退链与产物行为不变；运行时依赖无变化，本次只动 CI 与文档。
+- 发布渠道变化：npm 侧需要为该包配置 GitHub Actions 可信发布（仓库名、工作流文件名 `release.yml`、允许 `npm publish`），此后不再依赖 `NPM_TOKEN` secret；未配置时发布步骤会以 `ENEEDAUTH` 失败。
+
 ## [2.6.1] - 2026-12-05
 
 本版本不改变功能行为，内容是把 2.6.0 的实现方式从「手改 dist 产物」转为「源码工程 + 自动化流水线」，并跟随上游生态升级依赖。
