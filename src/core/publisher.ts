@@ -129,7 +129,12 @@ export function buildVersionManifest(
     ...(manifest.dist as object | undefined),
     integrity: `sha512-${crypto.createHash('sha512').update(data).digest('base64')}`,
     shasum: crypto.createHash('sha1').update(data).digest('hex'),
-    tarball: new URL(`${name}/-/${tarballName}`, registryUrl.replace(/\/?$/, '/')).href.replace(/^https:\/\//, 'http://'),
+    // Keep the registry's own scheme. Rewriting https to http produced tarball
+    // URLs a TLS-only registry cannot serve, and did nothing at all when the
+    // registry was already http (the common in-house case), so the rewrite only
+    // ever had a way to hurt: the day that registry got a TLS front end, every
+    // manifest it wrote would have pointed at plaintext.
+    tarball: new URL(`${name}/-/${tarballName}`, registryUrl.replace(/\/?$/, '/')).href,
   };
 
   return { manifest, tarballName };
