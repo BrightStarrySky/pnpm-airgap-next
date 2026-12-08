@@ -145,6 +145,10 @@ export async function fetchDependencies(config: Partial<FetchConfig> = {}): Prom
       version: p.version,
       dev: p.dev,
       optional: p.optional,
+      // Carried into the bundle so a later `publish` can re-check what it is
+      // about to upload, and so a directory of tarballs has a hash to compare
+      // against after being moved between networks.
+      integrity: p.integrity ?? null,
     })),
   };
   await fs.writeJson(path.join(outputDir, 'metadata.json'), metadata, { spaces: 2 });

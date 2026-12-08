@@ -11,7 +11,7 @@ import { RETRY, TIMEOUTS, PRERELEASE_PATTERNS, VERSION_TAG_PREFIX } from '../con
 import { calculateBackoffDelay, getAuthHeader, request, sleep } from '../utils/http.js';
 import { debug } from '../utils/logger.js';
 import { readTarball, type TarballContents } from './tarball.js';
-import { encodePackageName, getPackument, notePublished, packageExists } from './registry.js';
+import { encodePackageName, getPackageMetadata, getPackument, notePublished, packageExists } from './registry.js';
 
 /**
  * Detect prerelease tag from version string
@@ -313,8 +313,30 @@ export async function publishPackage(
             error: `Conflict (409) but existence is uncertain: ${existence.error || 'unknown'}`,
           };
         }
-        // Present in the manifest. On a retry that means our earlier attempt
-        // landed before its response was lost — that is a success, not a skip.
+        // Present in the manifest — but "present" is not "identical". If the
+        // registry already holds different bytes under this version (a previous
+        // publish from a repacked tarball, someone else's upload, a corrupted
+        // transfer), every client that installs against its lockfile will fail
+        // its integrity check. Comparing the hashes is the only way to tell
+        // "already published" from "already published differently".
+        const localIntegrity = (manifest.dist as { integrity?: string } | undefined)?.integrity;
+        const remote = await getPackageMetadata(name, registryUrl);
+        const remoteIntegrity = remote?.versions?.[version]?.dist?.integrity;
+        if (localIntegrity && remoteIntegrity && remoteIntegrity !== localIntegrity) {
+          return {
+            status: Status.ERROR,
+            package: packageIdentifier,
+            name,
+            version,
+            error:
+              `INTEGRITY CONFLICT: ${name}@${version} already exists on ${registryUrl} with different bytes ` +
+              `(registry ${remoteIntegrity}, local ${localIntegrity}). ` +
+              `Nothing was uploaded. Remove that version from the registry, or bump the version, before publishing again.`,
+          };
+        }
+
+        // On a retry that means our earlier attempt landed before its response
+        // was lost — that is a success, not a skip.
         if (attempt > 1) {
           return { status: Status.SUCCESS, package: packageIdentifier, name, version, attempt, size: data.length, tag };
         }
