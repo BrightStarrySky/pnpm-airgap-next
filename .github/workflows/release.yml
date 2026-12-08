@@ -132,12 +132,13 @@ jobs:
           # scoped names carry a slash that must be percent-encoded in the path
           SLUG=$(node -p "const n=require('./package.json').name; n.startsWith('@') ? n.replace('/','%2f') : n")
           URL="https://registry.npmjs.org/$SLUG/$VERSION"
-          # 30s interval, 12 attempts => 6 minutes of tolerance. Observed on 2.6.2:
-          # the version was recorded at 07:00:52Z while reads minutes earlier still
-          # answered 404, so this lags on the read path, it is not a failed
-          # publish. First probe runs immediately, so a fast registry exits at once.
-          ATTEMPTS=12
-          INTERVAL=30
+          # 20s interval, 18 attempts => 6 minutes of tolerance. Observed on 2.6.2
+          # and 2.6.3: the registry took 2-2.5 minutes after the publish step before
+          # the version was readable, so this lags on the read path, it is not a
+          # failed publish. First probe runs immediately, so a fast registry exits
+          # at once.
+          ATTEMPTS=18
+          INTERVAL=20
           for i in $(seq 1 "$ATTEMPTS"); do
             if curl -fsS --max-time 20 "$URL" > /dev/null; then
               echo "registry confirms $NAME@$VERSION after $(( (i-1) * INTERVAL ))s"
