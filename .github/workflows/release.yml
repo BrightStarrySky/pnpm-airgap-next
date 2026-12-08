@@ -14,6 +14,9 @@ jobs:
     outputs:
       changed: ${{ steps.version.outputs.changed }}
       version: ${{ steps.version.outputs.local }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      dist_tag: ${{ steps.version.outputs.dist_tag }}
+      make_latest: ${{ steps.version.outputs.make_latest }}
     steps:
       - uses: actions/checkout@v7
 
@@ -26,9 +29,33 @@ jobs:
         id: version
         run: |
           LOCAL=$(node -p "require('./package.json').version")
-          REMOTE=$(npm view pnpm-airgap-next version 2>/dev/null || echo "0.0.0")
+          # A semver prerelease carries a '-' (2.7.0-beta.1). npm refuses to publish
+          # a prerelease to the default `latest` tag, so the tag is chosen here: the
+          # prerelease identifier when it is a familiar one, `next` otherwise.
+          if [ "${LOCAL#*-}" != "$LOCAL" ]; then
+            PRERELEASE=true
+            DIST_TAG=next
+            case "${LOCAL#*-}" in
+              alpha*) DIST_TAG=alpha ;;
+              beta*)  DIST_TAG=beta ;;
+              rc*)    DIST_TAG=rc ;;
+            esac
+            MAKE_LATEST=false
+          else
+            PRERELEASE=false
+            DIST_TAG=latest
+            MAKE_LATEST=true
+          fi
+          # Look the exact version up instead of `npm view <pkg> version`: that one
+          # reports whatever the `latest` tag points at, which is never the
+          # prerelease about to be published, so the comparison would always
+          # answer "changed" and every push would retry the same publish.
+          PUBLISHED=$(npm view "pnpm-airgap-next@$LOCAL" version 2>/dev/null || echo "")
           echo "local=$LOCAL" >> "$GITHUB_OUTPUT"
-          if [ "$LOCAL" != "$REMOTE" ]; then
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "dist_tag=$DIST_TAG" >> "$GITHUB_OUTPUT"
+          echo "make_latest=$MAKE_LATEST" >> "$GITHUB_OUTPUT"
+          if [ "$LOCAL" != "$PUBLISHED" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -90,7 +117,14 @@ jobs:
           # failure path in npm's lib/utils/oidc.js logs at silly/verbose and then
           # silently falls back to whatever token .npmrc has, so the PUT failure
           # alone never says why the token exchange did not happen.
-          npm publish --access public --loglevel=silly 2>&1 | tee "$RUNNER_TEMP/publish.log"
+          if [ "${{ needs.check.outputs.dist_tag }}" = "latest" ]; then
+            npm publish --access public --loglevel=silly 2>&1 | tee "$RUNNER_TEMP/publish.log"
+          else
+            # Prerelease: give it its own dist-tag. npm only guards `latest` when it
+            # is implicit (prerelease versions and lower-than-published versions are
+            # refused), so `--tag latest` is never passed explicitly here.
+            npm publish --access public --tag "${{ needs.check.outputs.dist_tag }}" --loglevel=silly 2>&1 | tee "$RUNNER_TEMP/publish.log"
+          fi
 
       # Step logs require admin rights on the repo, so a failed publish used to
       # leave no externally readable reason — only "exit code 1" in the check-run
@@ -180,4 +214,8 @@ jobs:
           tag_name: v${{ needs.check.outputs.version }}
           name: v${{ needs.check.outputs.version }}
           generate_release_notes: true
-          make_latest: true
+          # A beta/alpha/rc must not take over the "latest release" badge. GitHub
+          # refuses to mark a release both prerelease and latest, and make_latest is
+          # passed explicitly so the boundary does not depend on that refusal.
+          prerelease: ${{ needs.check.outputs.prerelease }}
+          make_latest: ${{ needs.check.outputs.make_latest }}

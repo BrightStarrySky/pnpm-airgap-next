@@ -105,6 +105,10 @@ jobs:
           name: ${{ inputs.tag || github.ref_name }}
           body: ${{ steps.notes.outputs.notes }}
           generate_release_notes: false
+          # A tag carrying a prerelease suffix (v2.7.0-beta.1) must not claim the
+          # "latest release" badge when this workflow regenerates its body.
+          prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
+          make_latest: ${{ contains(inputs.tag || github.ref_name, '-') && 'false' || 'true' }}
           # files: |
           #   dist/cli.cjs
         # No token passed: action-gh-release's `token` input defaults to
