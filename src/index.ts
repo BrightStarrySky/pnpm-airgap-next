@@ -45,7 +45,9 @@ export {
   getPackageInfoSimple,
   downloadTarball,
   downloadPackage,
+  parseIntegrity,
   type DownloadOptions,
+  type ParsedIntegrity,
 } from './core/tarball.js';
 
 export {

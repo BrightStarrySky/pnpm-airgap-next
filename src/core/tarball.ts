@@ -9,6 +9,8 @@ import zlib from 'zlib';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { pipeline } from 'stream/promises';
+import { Transform } from 'stream';
+import crypto from 'crypto';
 import type { PackageInfo, OperationResult } from '../types.js';
 import { Status } from '../types.js';
 import { TIMEOUTS, SIZES } from '../constants.js';
@@ -241,6 +243,48 @@ export async function getPackageInfoSimple(tarballPath: string): Promise<Package
 
 export interface DownloadOptions {
   authHeader?: string | null;
+  /**
+   * SRI hash from the lockfile (`sha512-…`). When present the bytes are hashed
+   * while streaming and a mismatch rejects the file; an existing file is only
+   * skipped when it hashes to the same value.
+   */
+  integrity?: string | null;
+}
+
+const SUPPORTED_DIGESTS = new Set(['sha512', 'sha384', 'sha256', 'sha1']);
+
+export interface ParsedIntegrity {
+  algorithm: string;
+  digest: string;
+}
+
+/**
+ * Parse the first usable `algorithm-base64` entry of an SRI string.
+ *
+ * pnpm writes one digest per package (`sha512-…`), but SRI allows several
+ * separated by whitespace — the first one this build supports wins.
+ */
+export function parseIntegrity(integrity: string | null | undefined): ParsedIntegrity | null {
+  if (!integrity) return null;
+  for (const part of integrity.trim().split(/\s+/)) {
+    const dash = part.indexOf('-');
+    if (dash <= 0) continue;
+    const algorithm = part.slice(0, dash).toLowerCase();
+    const digest = part.slice(dash + 1);
+    if (SUPPORTED_DIGESTS.has(algorithm) && /^[A-Za-z0-9+/=]+$/.test(digest)) {
+      return { algorithm, digest };
+    }
+  }
+  return null;
+}
+
+/** Hash a file on disk without loading it into memory. */
+async function hashFile(filePath: string, algorithm: string): Promise<string> {
+  const hash = crypto.createHash(algorithm);
+  for await (const chunk of fs.createReadStream(filePath)) {
+    hash.update(chunk as Buffer);
+  }
+  return hash.digest('base64');
 }
 
 /**
@@ -251,17 +295,32 @@ export async function downloadTarball(
   outputPath: string,
   options: DownloadOptions = {}
 ): Promise<OperationResult> {
-  const { authHeader = null } = options;
+  const { authHeader = null, integrity = null } = options;
   const packageId = path.basename(outputPath, '.tgz');
+  const expected = parseIntegrity(integrity);
 
-  // Skip if already exists
+  // Skip only when the file on disk still hashes to what the lockfile expects.
+  // A partial file left by a killed process would otherwise stay forever: this
+  // is the one place that can tell "already here" from "already broken".
   if (await fs.pathExists(outputPath)) {
-    return {
-      status: Status.SKIPPED,
-      package: packageId,
-      reason: 'Already downloaded',
-      path: outputPath,
-    };
+    let matches = true;
+    if (expected) {
+      try {
+        matches = (await hashFile(outputPath, expected.algorithm)) === expected.digest;
+      } catch {
+        matches = false;
+      }
+    }
+    if (matches) {
+      return {
+        status: Status.SKIPPED,
+        package: packageId,
+        reason: 'Already downloaded',
+        path: outputPath,
+      };
+    }
+    debug(`${outputPath} does not match ${integrity}; discarding it and downloading again`);
+    await fs.unlink(outputPath).catch(() => {});
   }
 
   try {
@@ -290,7 +349,31 @@ export async function downloadTarball(
     // was never released, so `fetch`/`sync` stopped with no error at all.
     // `pipeline` tears both sides down and rejects. The outer catch below
     // removes the partial file.
-    await pipeline(response.data, writer);
+    //
+    // The digest is computed in the same pass, before the file counts as
+    // downloaded: the lockfile's integrity is the only hash here that did not
+    // originate on this machine, so it has to be checked against the bytes as
+    // they arrive, not recomputed from them afterwards.
+    const hash = expected ? crypto.createHash(expected.algorithm) : null;
+    const tee = new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
+        hash?.update(chunk);
+        callback(null, chunk);
+      },
+    });
+    await pipeline(response.data, tee, writer);
+
+    if (expected && hash) {
+      const actual = hash.digest('base64');
+      if (actual !== expected.digest) {
+        await fs.unlink(outputPath).catch(() => {});
+        return {
+          status: Status.ERROR,
+          package: packageId,
+          error: `integrity mismatch: expected ${expected.algorithm}-${expected.digest}, got ${expected.algorithm}-${actual}`,
+        };
+      }
+    }
 
     return {
       status: Status.SUCCESS,

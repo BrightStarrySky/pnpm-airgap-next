@@ -157,7 +157,7 @@ export function isPublicRegistry(registryUrl: string): boolean {
 
 export interface PackageMetadata {
   name: string;
-  versions: Record<string, { dist?: { tarball?: string } }>;
+  versions: Record<string, { dist?: { tarball?: string; integrity?: string; shasum?: string } }>;
   'dist-tags'?: Record<string, string>;
   time?: Record<string, string>;
 }
@@ -254,7 +254,10 @@ export async function listAllPackages(
           const typedMeta = meta as Record<string, unknown>;
           packages.set(name, {
             name,
-            versions: (typedMeta.versions || typedMeta['dist-tags'] || {}) as Record<string, { dist?: { tarball?: string } }>,
+            versions: (typedMeta.versions || typedMeta['dist-tags'] || {}) as Record<
+              string,
+              { dist?: { tarball?: string; integrity?: string; shasum?: string } }
+            >,
             'dist-tags': typedMeta['dist-tags'] as Record<string, string>,
             time: typedMeta.time as Record<string, string>,
           });
