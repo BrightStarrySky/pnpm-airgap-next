@@ -96,6 +96,11 @@ jobs:
       # `push: tags` trigger in release-tag.yml never fires from the step above,
       # which is why 2.6.1 got a tag and an npm release but no GitHub Release.
       # Creating it here keeps publish → tag → release in a single run.
+      # No token is passed: action-gh-release's `token` input defaults to
+      # `${{ github.token }}` (action.yml) and its parseToken() prefers INPUT_TOKEN
+      # over env GITHUB_TOKEN, so an explicit env here never took effect. The tag
+      # push above likewise authenticates via checkout's persisted credentials.
+      # `contents: write` in this job's permissions covers both.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -103,5 +108,3 @@ jobs:
           name: v${{ needs.check.outputs.version }}
           generate_release_notes: true
           make_latest: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
