@@ -49,16 +49,22 @@ jobs:
           COMMITS=$(git log "$RANGE" --no-merges --pretty=format:"%s")
           while IFS= read -r line; do
             [ -z "$line" ] && continue
-            case "$line" in
-              feat:*)            FEAT+=("$line") ;;
-              fix:*)              FIX+=("$line") ;;
-              docs:*)             DOCS+=("$line") ;;
-              refactor:*)         REFACTOR+=("$line") ;;
-              perf:*)             PERF+=("$line") ;;
-              test:*)             TEST+=("$line") ;;
-              chore:*)            CHORE+=("$line") ;;
-              ci:*)               CI+=("$line") ;;
-              *)                  OTHER+=("$line") ;;
+            # Bucket on the conventional-commit type, ignoring an optional scope:
+            # `ci(release): x` and `ci: x` must both land in CI. Before this, every
+            # scoped commit fell through to OTHER, so the 2.6.2 range produced an
+            # "Other" list of nine scoped commits and nothing else.
+            TYPE="${line%%:*}"
+            TYPE="${TYPE%%(*}"
+            case "$TYPE" in
+              feat)      FEAT+=("$line") ;;
+              fix)       FIX+=("$line") ;;
+              docs)      DOCS+=("$line") ;;
+              refactor)  REFACTOR+=("$line") ;;
+              perf)      PERF+=("$line") ;;
+              test)      TEST+=("$line") ;;
+              chore)     CHORE+=("$line") ;;
+              ci)        CI+=("$line") ;;
+              *)         OTHER+=("$line") ;;
             esac
           done <<< "$COMMITS"
 
