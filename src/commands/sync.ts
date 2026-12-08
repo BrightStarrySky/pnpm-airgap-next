@@ -11,7 +11,7 @@ import { Status, Existence } from '../types.js';
 import { CONCURRENCY, DEFAULT_CONFIG } from '../constants.js';
 import { listAllPackages, getPackageMetadata, packageExists, isPublicRegistry } from '../core/registry.js';
 import { downloadTarball, getPackageInfo } from '../core/tarball.js';
-import { publishPackage } from '../core/publisher.js';
+import { compareVersions, publishPackage } from '../core/publisher.js';
 import { getAuthHeader, verifyAuth } from '../utils/http.js';
 import { setDebugMode, debug } from '../utils/logger.js';
 import { validateRegistryUrl } from '../utils/validation.js';
@@ -159,6 +159,9 @@ export async function syncRegistries(config: Partial<SyncConfig> = {}): Promise<
 
   // Download packages
   const downloadResults = { downloaded: 0, skipped: 0, failed: 0, errors: [] as OperationResult[] };
+  // Packages whose registry returned no `time` map: `--since` cannot be applied
+  // to them, and saying nothing would look like a successful filtered sync.
+  const timeFilterUnavailable: string[] = [];
   const tarballs: TarballInfo[] = [];
 
   if (!publishOnly) {
@@ -179,24 +182,32 @@ export async function syncRegistries(config: Partial<SyncConfig> = {}): Promise<
 
             let versions = Object.keys(metadata.versions);
 
-            // Filter by date
-            if (sinceDate && metadata.time) {
-              const sinceTime = new Date(sinceDate).getTime();
-              versions = versions.filter((v) => {
-                const vTime = metadata.time?.[v];
-                return vTime && new Date(vTime).getTime() >= sinceTime;
-              });
-            }
-
-            // Limit versions
-            if (maxVersions && versions.length > maxVersions) {
-              if (metadata.time) {
-                versions.sort((a, b) => {
-                  const timeA = new Date(metadata.time?.[a] || 0).getTime();
-                  const timeB = new Date(metadata.time?.[b] || 0).getTime();
-                  return timeB - timeA;
+            // A registry that omits `time` cannot answer "what changed since X".
+            // Filtering nothing would look like success while syncing the whole
+            // back catalogue, so record the package and keep every version —
+            // too much is the safe direction, too little silently breaks a build.
+            const versionTimes = metadata.time;
+            if (sinceDate) {
+              if (!versionTimes) {
+                timeFilterUnavailable.push(name);
+              } else {
+                const sinceTime = new Date(sinceDate).getTime();
+                versions = versions.filter((v) => {
+                  const vTime = versionTimes[v];
+                  return vTime && new Date(vTime).getTime() >= sinceTime;
                 });
               }
+            }
+
+            // Limit versions, newest first. Without `time` the only ordering left
+            // is semver: object key order is not chronological, and slicing it
+            // would keep an arbitrary subset rather than the newest ones.
+            if (maxVersions && versions.length > maxVersions) {
+              versions.sort((a, b) =>
+                versionTimes
+                  ? new Date(versionTimes[b] || 0).getTime() - new Date(versionTimes[a] || 0).getTime()
+                  : compareVersions(b, a)
+              );
               versions = versions.slice(0, maxVersions);
             }
 
@@ -244,6 +255,16 @@ export async function syncRegistries(config: Partial<SyncConfig> = {}): Promise<
     );
 
     metaSpinner.succeed(`Download: ✓ ${downloadResults.downloaded} | ⊘ ${downloadResults.skipped} | ✗ ${downloadResults.failed}`);
+
+    if (timeFilterUnavailable.length > 0) {
+      const listed = timeFilterUnavailable.slice(0, 5).join(', ');
+      const more = timeFilterUnavailable.length > 5 ? ', …' : '';
+      console.log(
+        chalk.yellow(
+          `⚠ ${timeFilterUnavailable.length} package(s) returned no 'time' metadata; --since could not be applied to them and ALL their versions were synced: ${listed}${more}`
+        )
+      );
+    }
   } else {
     // Use tarballs from publish-only scan
     for (const [, pkg] of packagesToSync) {
@@ -356,6 +377,7 @@ export async function syncRegistries(config: Partial<SyncConfig> = {}): Promise<
     versions: tarballs.length,
     download: downloadResults,
     publish: publishResults,
+    ...(timeFilterUnavailable.length > 0 && { timeFilterUnavailable }),
   };
   await fs.writeJson(
     path.join(outputDir, dryRun ? 'sync-dry-run-report.json' : 'sync-report.json'),
