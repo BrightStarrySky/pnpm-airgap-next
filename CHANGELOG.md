@@ -2,6 +2,25 @@
 
 本项目基于 [`pnpm-airgap`](https://github.com/ReemX/pnpm-airgap) `2.5.0` 内核 fork 增强，版本号遵循语义化版本（SemVer）。
 
+## [2.7.0-beta.1] - 2026-12-08
+
+预发布版本，用于验证「预发布不改动 `latest`」的发布链路。CLI 行为与 2.6.3 一致，内容为发布流水线的三项调整。
+
+### Added
+
+- **预发布版本发布支持**：`release.yml` 的 `check` 步骤按版本号是否带 `-` 判定预发布，并据此推导 dist-tag（`alpha` / `beta` / `rc`，其它标识回退 `next`）。`Publish` 步骤仅在预发布时传 `--tag`，正式版保持不传，从而保留 npm 自带的 `latest` 保护（预发布、以及「低于已发布版本」两种情况都会被 npm 拒绝）。`Create GitHub Release` 的 `prerelease` / `make_latest` 由同一判断驱动；`release-tag.yml` 手动重建正文时按 tag 名推导同样一对值。
+
+### Changed
+
+- **版本存在性判断改为精确版本**：`check` 步骤原本比对 `npm view <pkg> version`（即 `latest` 指向的版本），发布过预发布后会永远判定「版本已变更」并重复尝试发布；改为查询 `npm view <pkg>@<version>`。
+- **发布后校验轮询间隔 30s → 20s**，总预算仍为 6 分钟（18 次）。
+- **release notes 分桶支持带 scope 的提交前缀**：`ci(release):` 这类提交此前会落进 `📦 Other`，现在按 type 归一化后正确归入 `⚙️ CI`。
+
+### Compatibility
+
+- CLI 子命令、配置项、鉴权回退链与产物行为与 2.6.3 一致；运行时依赖无变化。
+- 本版本以 `beta` dist-tag 发布，`latest` 仍指向 `2.6.3`；GitHub Release 标记为 pre-release，不接管 latest 徽章。
+
 ## [2.6.3] - 2026-12-08
 
 本版本不改变 CLI 行为，补上发布流水线的一道校验：发布动作报成功但 registry 还读不到该版本时，不再继续打 tag 和建 Release。
