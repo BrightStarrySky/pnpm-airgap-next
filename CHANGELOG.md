@@ -4,7 +4,7 @@
 
 ## [2.6.2] - 2026-12-08
 
-本版本不改变 CLI 行为，只调整发布流水线：npm 发布从长期 token 改为 OIDC 可信发布，并把 GitHub Release 的创建并入同一次发布运行。
+本版本不改变 CLI 行为，只调整发布流水线：npm 发布从长期 token 改为 OIDC 可信发布，GitHub Release 的创建并入同一次发布运行，并给发布失败补上可远程诊断的自报错。
 
 ### Changed
 
@@ -15,6 +15,8 @@
 
 ### Added
 
+- **发布失败自报错**：`release.yml` 的 `Publish` 步骤把 npm 输出 `tee` 到 `$RUNNER_TEMP/publish.log`，失败时由一个仅在失败时执行的步骤，把 `npm error` / `oidc` / `token exchange` 三类行合并成**单条** `::error` annotation。原因是 step log 需要仓库 admin 权限才能读，此前失败对外只剩一句 `Process completed with exit code 1`。annotations 可通过公开的 check-runs API 读取，不需要 token。写入 annotation 前会过滤 `Bearer` / `_authToken` / `npm_<长串>` 形态的字符串，防止凭证进 annotation。
+- **发布日志级别提到 `silly`**：`npm publish` 加 `--loglevel=silly`。npm CLI 的 `lib/utils/oidc.js` 在每条 OIDC 失败路径上只写 silly/verbose 日志然后 `return undefined`，随后静默回落到 `.npmrc` 里的空 token，最终只表现为 PUT 的 404——不提高日志级别就拿不到 `token exchange` 的拒绝原因。
 - **README 补充配套模板仓库说明**：新增 `nexus-airgap-template` 小节，说明用途与仓库链接。
 
 ### Docs
@@ -24,7 +26,7 @@
 ### Compatibility
 
 - CLI 子命令、配置项、鉴权回退链与产物行为不变；运行时依赖无变化，本次只动 CI 与文档。
-- 发布渠道变化：npm 侧需要为该包配置 GitHub Actions 可信发布（仓库名、工作流文件名 `release.yml`、允许 `npm publish`），此后不再依赖 `NPM_TOKEN` secret；未配置时发布步骤会以 `ENEEDAUTH` 失败。
+- 发布渠道变化：npm 侧需要为该包配置 GitHub Actions 可信发布（仓库名、工作流文件名 `release.yml`、允许 `npm publish`），此后不再依赖 `NPM_TOKEN` secret。配置缺失或与仓库不匹配时，registry 的 `POST /-/npm/v1/oidc/token/exchange/package/<pkg>` 返回 `OIDC token exchange error - package not found`，最终表现为 `npm error code E404`（npm 把鉴权失败报成 404 而非 401）。
 
 ## [2.6.1] - 2026-12-05
 
