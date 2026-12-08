@@ -8,6 +8,7 @@ import axios from 'axios';
 import zlib from 'zlib';
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import { pipeline } from 'stream/promises';
 import type { PackageInfo, OperationResult } from '../types.js';
 import { Status } from '../types.js';
 import { TIMEOUTS, SIZES } from '../constants.js';
@@ -282,22 +283,21 @@ export async function downloadTarball(
 
     await fs.ensureDir(path.dirname(outputPath));
     const writer = fs.createWriteStream(outputPath);
-    response.data.pipe(writer);
+    // `pipeline`, not `pipe`: when the response stream errors mid-body (proxy
+    // reset, server restart, connection RST) `pipe` only unpipes and never
+    // forwards the error to the destination. The promise this replaced then
+    // settled neither way — the download hung forever and its concurrency slot
+    // was never released, so `fetch`/`sync` stopped with no error at all.
+    // `pipeline` tears both sides down and rejects. The outer catch below
+    // removes the partial file.
+    await pipeline(response.data, writer);
 
-    return new Promise((resolve, reject) => {
-      writer.on('finish', () => {
-        resolve({
-          status: Status.SUCCESS,
-          package: packageId,
-          path: outputPath,
-          size: writer.bytesWritten,
-        });
-      });
-      writer.on('error', async (error) => {
-        await fs.unlink(outputPath).catch(() => {});
-        reject(error);
-      });
-    });
+    return {
+      status: Status.SUCCESS,
+      package: packageId,
+      path: outputPath,
+      size: writer.bytesWritten,
+    };
   } catch (error) {
     await fs.unlink(outputPath).catch(() => {});
     return {
