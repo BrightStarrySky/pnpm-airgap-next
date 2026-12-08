@@ -101,5 +101,7 @@ jobs:
           generate_release_notes: false
           # files: |
           #   dist/cli.cjs
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # No token passed: action-gh-release's `token` input defaults to
+        # `${{ github.token }}` and its parseToken() prefers INPUT_TOKEN over
+        # env GITHUB_TOKEN, so this env never took effect. The workflow-level
+        # `contents: write` above is what authorizes the Release API call.
