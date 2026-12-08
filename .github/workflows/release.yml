@@ -39,11 +39,13 @@ jobs:
     if: needs.check.outputs.changed == 'true'
     runs-on: ubuntu-latest
     permissions:
+      # `contents: write` covers the tag push and the GitHub Release at the end.
       contents: write
-      # No `id-token: write`: publishing authenticates with the NPM_TOKEN secret
-      # in the Publish step, and nothing in this workflow requests an OIDC token.
-      # Add it back only when switching to npm trusted publishing, which pairs
-      # with `npm publish --provenance`.
+      # Required by npm trusted publishing (OIDC). The npm CLI in this job asks
+      # GitHub for a short-lived OIDC token, trades it at registry.npmjs.org for
+      # a publish credential bound to this repository + this workflow filename,
+      # and uses it for the single `npm publish` call. No npm token is stored.
+      id-token: write
     steps:
       - uses: actions/checkout@v7
 
@@ -55,6 +57,18 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
           cache: pnpm
 
+      # Trusted publishing needs npm CLI >= 11.5.1 on Node >= 22.14.0. Fail here
+      # with a readable message instead of letting `npm publish` surface a bare
+      # ENEEDAUTH (or a 404, which is how npm reports missing publish rights).
+      - name: Check npm CLI supports trusted publishing
+        run: |
+          NPM_VERSION="$(npm --version)"
+          echo "node $(node --version) / npm $NPM_VERSION"
+          if ! node -e "const [a,b,c]=process.argv[1].split('.').map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)" "$NPM_VERSION"; then
+            echo "::error::npm $NPM_VERSION is too old for trusted publishing (needs >= 11.5.1)"
+            exit 1
+          fi
+
       - run: pnpm install --frozen-lockfile
 
       - name: Verify
@@ -62,15 +76,13 @@ jobs:
           pnpm lint
           pnpm vitest run
 
+      # No env here on purpose: npm tries OIDC *before* falling back to any token
+      # in .npmrc, so the `//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}`
+      # line that setup-node writes from `registry-url` may stay unfilled.
+      # Provenance is generated automatically in this mode (public repo + public
+      # package), so `--provenance` is not needed.
       - name: Publish
         run: npm publish --access public
-        env:
-          # actions/setup-node writes `//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}`
-          # into .npmrc from `registry-url`. Nothing supplied that variable, so the
-          # placeholder expanded to an empty token and npm answered the PUT with
-          # 404 — npm reports missing publish permission as 404, not 401.
-          # Requires an npm Automation token stored as the NPM_TOKEN repo secret.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Tag the release
         run: |
