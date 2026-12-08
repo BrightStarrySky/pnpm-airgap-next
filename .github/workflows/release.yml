@@ -132,19 +132,23 @@ jobs:
           # scoped names carry a slash that must be percent-encoded in the path
           SLUG=$(node -p "const n=require('./package.json').name; n.startsWith('@') ? n.replace('/','%2f') : n")
           URL="https://registry.npmjs.org/$SLUG/$VERSION"
-          # Registry reads lag behind the PUT: 2.6.2 was recorded at 07:00:52Z
-          # and yet read requests answered 404 for minutes around it. Budget ~5
-          # minutes before calling it a failure, so a slow read is not mistaken
-          # for a failed publish.
-          for i in $(seq 1 20); do
-            if curl -fsS "$URL" > /dev/null; then
-              echo "registry confirms $NAME@$VERSION after $((i-1)) retries"
+          # 30s interval, 12 attempts => 6 minutes of tolerance. Observed on 2.6.2:
+          # the version was recorded at 07:00:52Z while reads minutes earlier still
+          # answered 404, so this lags on the read path, it is not a failed
+          # publish. First probe runs immediately, so a fast registry exits at once.
+          ATTEMPTS=12
+          INTERVAL=30
+          for i in $(seq 1 "$ATTEMPTS"); do
+            if curl -fsS --max-time 20 "$URL" > /dev/null; then
+              echo "registry confirms $NAME@$VERSION after $(( (i-1) * INTERVAL ))s"
               exit 0
             fi
-            echo "attempt $i/20: $URL not resolvable yet"
-            sleep 15
+            echo "attempt $i/$ATTEMPTS: $URL not readable yet ($(( (i-1) * INTERVAL ))s elapsed)"
+            if [ "$i" -lt "$ATTEMPTS" ]; then
+              sleep "$INTERVAL"
+            fi
           done
-          echo "::error title=publish did not reach the registry::$NAME@$VERSION still 404s after publish. The upload was accepted but the version is not live - a trusted publisher that only allows 'npm stage publish' does exactly this. Check that connection's 'Allow npm publish'."
+          echo "::error title=publish did not reach the registry::$NAME@$VERSION still not readable after $((ATTEMPTS * INTERVAL))s. Nothing reached the registry that npm can resolve - check the Publish step above and the trusted publisher's 'Allow npm publish'."
           exit 1
 
       - name: Tag the release
