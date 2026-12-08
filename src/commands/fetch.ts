@@ -114,6 +114,13 @@ export async function fetchDependencies(config: Partial<FetchConfig> = {}): Prom
   let preExistingFiles = 0;
   const packagesArray = Array.from(packagesToFetch.values());
 
+  // Packages without a lockfile hash cannot be verified at all — say it once,
+  // up front, instead of silently downloading them on trust.
+  const unverifiable = packagesArray.filter((p) => !p.integrity).length;
+  if (unverifiable > 0) {
+    printInfo('Integrity', `${unverifiable} package(s) have no hash in the lockfile and cannot be verified`);
+  }
+
   const existingFiles = new Set(await fs.readdir(outputDir));
   for (const pkg of packagesArray) {
     if (existingFiles.has(generateFilename(pkg.name, pkg.version))) {
@@ -157,6 +164,11 @@ export async function fetchDependencies(config: Partial<FetchConfig> = {}): Prom
       const packageAuth = await getAuthHeader(pkg.registryUrl || registryUrl);
       const result = await downloadPackage(pkg.name, pkg.version, pkg.tarballUrl, outputDir, {
         authHeader: packageAuth,
+        // The only hash in this whole path that did not originate on this
+        // machine: it was signed by the public registry when the lockfile was
+        // written. Dropping it (as this call used to) leaves `fetch` unable to
+        // tell a correct tarball from a corrupted one.
+        integrity: pkg.integrity,
       });
 
       if (result.status === Status.SUCCESS) {

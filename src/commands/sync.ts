@@ -214,7 +214,12 @@ export async function syncRegistries(config: Partial<SyncConfig> = {}): Promise<
                 continue;
               }
 
-              const result = await downloadTarball(versionData.dist.tarball, outputPath, { authHeader: sourceAuthHeader });
+              const result = await downloadTarball(versionData.dist.tarball, outputPath, {
+                authHeader: sourceAuthHeader,
+                // The source registry states the hash it serves; check the bytes
+                // against it instead of trusting whatever arrived.
+                integrity: versionData.dist?.integrity,
+              });
 
               if (result.status === Status.SUCCESS) {
                 downloadResults.downloaded++;
