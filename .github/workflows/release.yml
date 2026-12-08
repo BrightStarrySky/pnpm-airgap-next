@@ -82,7 +82,35 @@ jobs:
       # Provenance is generated automatically in this mode (public repo + public
       # package), so `--provenance` is not needed.
       - name: Publish
-        run: npm publish --access public
+        id: publish
+        shell: bash
+        run: |
+          set -o pipefail
+          npm publish --access public 2>&1 | tee "$RUNNER_TEMP/publish.log"
+
+      # Step logs require admin rights on the repo, so a failed publish used to
+      # leave no externally readable reason — only "exit code 1" in the check-run
+      # annotation. Mirror npm's own error lines into a workflow annotation (the
+      # annotations API is readable on a public repo) and into the job summary.
+      # This changes nothing about what the Publish step does; it only reports.
+      - name: Report publish failure
+        if: failure() && steps.publish.outcome == 'failure'
+        shell: bash
+        run: |
+          LOG="$RUNNER_TEMP/publish.log"
+          if [ ! -f "$LOG" ]; then
+            echo "::error title=npm publish failed::no output captured (the step died before writing $LOG)"
+            exit 1
+          fi
+          MSG=$(grep -aE '^npm (error|ERR!)' "$LOG" | head -n 6 | tr -d '\r' | tr '\n' '|' | sed 's/%/%25/g')
+          if [ -z "$MSG" ]; then
+            MSG=$(tail -n 5 "$LOG" | tr -d '\r' | tr '\n' '|' | sed 's/%/%25/g')
+          fi
+          echo "::error title=npm publish failed::${MSG}"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            { echo '### npm publish failed'; echo '```'; tail -n 40 "$LOG"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit 1
 
       - name: Tag the release
         run: |
