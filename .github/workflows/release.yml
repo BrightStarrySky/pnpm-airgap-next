@@ -86,7 +86,11 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          npm publish --access public 2>&1 | tee "$RUNNER_TEMP/publish.log"
+          # --loglevel=silly is what surfaces npm's oidc diagnostics: every OIDC
+          # failure path in npm's lib/utils/oidc.js logs at silly/verbose and then
+          # silently falls back to whatever token .npmrc has, so the PUT failure
+          # alone never says why the token exchange did not happen.
+          npm publish --access public --loglevel=silly 2>&1 | tee "$RUNNER_TEMP/publish.log"
 
       # Step logs require admin rights on the repo, so a failed publish used to
       # leave no externally readable reason — only "exit code 1" in the check-run
@@ -102,7 +106,11 @@ jobs:
             echo "::error title=npm publish failed::no output captured (the step died before writing $LOG)"
             exit 1
           fi
-          MSG=$(grep -aE '^npm (error|ERR!)' "$LOG" | head -n 6 | tr -d '\r' | tr '\n' '|' | sed 's/%/%25/g')
+          # Keep only the lines that explain the cause, and drop anything that
+          # could carry a credential into an annotation.
+          MSG=$(grep -aiE 'oidc|token exchange|npm error' "$LOG" \
+            | grep -aviE 'bearer|_authtoken|npm_[a-zA-Z0-9]{20,}' \
+            | head -n 8 | tr -d '\r' | tr '\n' '|' | sed 's/%/%25/g')
           if [ -z "$MSG" ]; then
             MSG=$(tail -n 5 "$LOG" | tr -d '\r' | tr '\n' '|' | sed 's/%/%25/g')
           fi
