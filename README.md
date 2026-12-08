@@ -96,7 +96,9 @@ pnpm-airgap-next fetch [options]
 | `--concurrency <number>` | 并发下载数（默认 16） |
 | `--debug` | 输出调试日志 |
 
-下载完成后在输出目录写入 `metadata.json`（包清单）与 `bundle-info.json`（下载统计与失败列表）。
+下载时按 lockfile 里的 `integrity` 校验字节：哈希不符的包会被删除并记为失败（计入 `failed`，退出码 1）。磁盘上已存在的文件也先校验，只有哈希一致才跳过——中断留下的半截文件会被重新下载。
+
+下载完成后在输出目录写入 `metadata.json`（包清单，每条含 `integrity`）与 `bundle-info.json`（下载统计与失败列表）。
 
 ### `publish` — 发布到 registry
 
@@ -123,6 +125,7 @@ pnpm-airgap-next publish [options]
 - **鉴权与 `npm publish` 一致**：`_authToken`（Bearer）、`_auth`、`username` + `_password`（Basic，Verdaccio 默认 `htpasswd` 就是这种），以及 `npm_config_*` 环境变量与 `NPM_TOKEN` / `NODE_AUTH_TOKEN`。凭据直接读原始 `.npmrc`（项目级优先），因为 npm 9+ 会保护 auth 键，`npm config get` 拿不到值。
 - **存在性预检会带鉴权**：鉴权失败曾导致预检全部 `401` → 被判为"不确定" → 每次重跑都重传整个闭包。现在已配置好的 registry 会正确跳过。
 - **同名包串行发布**：Verdaccio 的 manifest 更新是非原子的读改写，同名包的两个版本并发发布会丢 manifest 条目（留下 tarball 而版本不存在）。同包版本串行，不同包仍然并行。
+- **版本已存在时比对哈希**：`409` 不再只看版本号——会回读目标 registry 上该版本的 `dist.integrity` 与本地字节比对，不一致时返回 `INTEGRITY CONFLICT` 且不上传。否则内网按 lockfile 安装会拿不到哈希对得上的那一份。
 - **孤儿检测**：`409` 不再一律当成功跳过——会回读 manifest 区分"已存在"与"tarball 在、版本不在"的孤儿，后者报 `ERROR` 并给出存储路径（只能在内网 registry 主机上删掉那个 tgz 才能修复）。
 - **标签策略**：预发布版本自动使用独立 dist-tag；比现有 `latest` 更旧的正式版使用带版本号的 tag，避免把 `latest` 往回拨。
 
@@ -150,6 +153,8 @@ pnpm-airgap-next sync -s https://registry.npmjs.org -d http://localhost:4873 --s
 | `--debug` | 调试日志 |
 
 > 从公共 npm 源全量同步被**主动阻止**：必须给 `--scope` 或 `--package-list`，避免误拉整个公网。
+
+> 源 registry 不返回 `time` 元数据时，`--since` 无法判断新旧：该包会被记入 `sync-report.json` 的 `timeFilterUnavailable`、打印一次警告，并**保守同步全部版本**。`--max-versions` 在该情况下退化为按 semver 取最新。
 
 ### `registry-state export` / `from-lockfile` — 版本清单
 
@@ -317,7 +322,7 @@ pnpm-airgap-next prune -l pnpm-lock.yaml -r http://verdaccio:4873 --yes
 
 | 文件 | 生成者 | 内容 |
 | --- | --- | --- |
-| `metadata.json` | `fetch` | 锁文件路径、registry、包清单 |
+| `metadata.json` | `fetch` | 锁文件路径、registry、包清单（每条含 `integrity`） |
 | `bundle-info.json` | `fetch` | 下载成功/跳过/失败统计与失败明细 |
 | `sync-manifest.json` | `sync` | 同步的版本与文件名清单 |
 | `sync-report.json` / `sync-dry-run-report.json` | `sync` | 下载与发布结果汇总 |

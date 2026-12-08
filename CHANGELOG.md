@@ -2,6 +2,32 @@
 
 本项目基于 [`pnpm-airgap`](https://github.com/ReemX/pnpm-airgap) `2.5.0` 内核 fork 增强，版本号遵循语义化版本（SemVer）。
 
+## [2.6.5] - 2026-12-08
+
+正式版补丁，把下载链路的完整性保证补齐。CLI 子命令、参数与产物文件名不变。
+
+### Fixed
+
+- **下载中途断连不再挂死**：`downloadTarball` 原先用 `pipe` 接写流，只监听写流的 `finish` / `error`；响应流自身出错时 Node 只做 `unpipe`、不转发错误，Promise 永不 settle，`fetch` / `sync` 会卡死且无任何报错。改用 `stream/promises` 的 `pipeline`，任一侧出错即销毁两侧并 reject，残留文件由既有的 `catch` 清理。
+- **下载按 lockfile 的 integrity 校验**：`parseLockfile` 一直解析 `resolution.integrity`，但 `fetch` / `sync` 从未把它传给下载层。现在边下载边计算哈希，不符则删除文件并返回 `Status.ERROR`；磁盘上已存在的文件也先校验，只有哈希一致才跳过——进程被 kill 留下的半截文件不再永久驻留。
+- **`publish` 在版本已存在时比对哈希**：`409` 原先只判版本号。私服上同版本但字节不同（历史遗留、覆盖重发）会被当成幂等跳过，内网按 lockfile 安装时报 `EINTEGRITY`。现在读取目标 registry 的 `dist.integrity` 与本地字节比对，不同则报 `INTEGRITY CONFLICT` 且不上传。
+- **`sync` 缺少 `time` 元数据时不再静默**：`--since` 原先直接跳过过滤（同步整个历史版本集），`--max-versions` 不排序就截取（取对象键序前 N 个）。现在记录到 `timeFilterUnavailable`、打印一次警告并写进 `sync-report.json`；`--since` 保守保留全部版本，`--max-versions` 退化为按 semver 取最新。
+- **`dist.tarball` 保留 registry 的协议**：删除了把 `https` 强制改写为 `http` 的一行。对 http registry 是 no-op，对 https registry 会产出客户端拉不到的明文地址。
+
+### Changed
+
+- `metadata.json` 的每个包条目新增 `integrity` 字段（lockfile 无哈希时为 `null`），便于离线包目录跨网络搬运后核对。
+- `fetch` 启动时打印「多少个包在 lockfile 里没有哈希、无法校验」。
+- `dist/` 不再纳入版本控制（`.gitignore` 加 `dist/`），仓库中的构建产物只由 `pnpm build`、`prepublishOnly` 与 CI 生成。
+- README 重写为 8 个命令的完整文档，并新增英文版 `README.en.md`。
+
+### Compatibility
+
+- CLI 子命令、参数、配置项与产物文件名不变。
+- **行为变更一**：下载内容与 lockfile 的 integrity 不符时，该包计入 `failed`、进程退出码 1（此前会静默算作成功）。
+- **行为变更二**：源 registry 若重打包过 tarball（字节变了但仍声称同一版本），`fetch` 现在会拦下；`publish` 遇到私服上已有不同字节的同版本会报错，而不是跳过。
+- 本版以 `latest` 发布，`npm i pnpm-airgap-next` 从 `2.6.4` 前移到 `2.6.5`。
+
 ## [2.6.4] - 2026-12-08
 
 正式版补丁，在 `2.7.0-beta.1` 之后发布；那个预发布仅用于验证预发布链路，不作为正式版基线。CLI 行为不变。

@@ -96,7 +96,9 @@ pnpm-airgap-next fetch [options]
 | `--concurrency <number>` | Parallel downloads (default 16) |
 | `--debug` | Verbose output |
 
-Writes `metadata.json` (package list) and `bundle-info.json` (download stats and failures) into the output directory.
+Bytes are checked against the lockfile's `integrity` while they are written: a mismatch deletes the file and fails that package (counted in `failed`, exit code 1). An existing file is hashed first and only skipped when it still matches, so a half-download left by an interrupted run gets fetched again.
+
+Writes `metadata.json` (package list, each entry carrying `integrity`) and `bundle-info.json` (download stats and failures) into the output directory.
 
 ### `publish` — publish to a registry
 
@@ -123,6 +125,7 @@ How it works:
 - **Authentication identical to `npm publish`**: `_authToken` (Bearer), `_auth`, `username` + `_password` (Basic — what a default Verdaccio `htpasswd` setup writes), plus `npm_config_*` env vars and `NPM_TOKEN` / `NODE_AUTH_TOKEN`. Credentials are read from the raw `.npmrc` files (project first) because npm 9+ protects auth keys and `npm config get` errors on them.
 - **The existence pre-check authenticates.** Without credentials every probe returned `401` and was recorded as "uncertain", so every re-run re-uploaded the entire closure. A populated registry is now correctly skipped.
 - **Same-name versions are serialised.** Verdaccio's manifest update is a non-atomic read-modify-write; publishing two versions of one package concurrently can land a tarball while losing its manifest entry. Versions of one package run sequentially, different packages still run in parallel.
+- **A version that already exists is compared, not assumed.** A `409` no longer stops at the version number: the registry's `dist.integrity` for that version is read back and compared with the local bytes. Different means `INTEGRITY CONFLICT` and nothing is uploaded - otherwise an install against the lockfile can never match what the registry is holding.
 - **Orphan detection instead of a silent skip.** A `409` is verified against the manifest: really present means an idempotent skip; tarball present but version absent means an **ORPHAN error** with the storage path (only deleting that `.tgz` on the registry host fixes it).
 - **Tag policy.** Prereleases get their own dist-tag; a stable version older than the current `latest` gets a version-scoped tag so `latest` is never moved backwards.
 
@@ -150,6 +153,8 @@ pnpm-airgap-next sync -s https://registry.npmjs.org -d http://localhost:4873 --s
 | `--debug` | Verbose output |
 
 > A full sync from the public npm registry is **blocked on purpose**: pass `--scope` or `--package-list` so nobody accidentally mirrors all of npm.
+
+> When the source registry returns no `time` metadata, `--since` cannot tell old from new: the package is recorded in `sync-report.json` as `timeFilterUnavailable`, a warning is printed, and **every version is synced** (too much is recoverable, a missing version is not). `--max-versions` falls back to semver ordering in that case.
 
 ### `registry-state export` / `from-lockfile` — version lists
 
@@ -317,7 +322,7 @@ Scenario scripts: `airgap:state` / `airgap:list` (export a registry snapshot), `
 
 | File | Written by | Contents |
 | --- | --- | --- |
-| `metadata.json` | `fetch` | Lockfile path, registry, package list |
+| `metadata.json` | `fetch` | Lockfile path, registry, package list (each entry carries `integrity`) |
 | `bundle-info.json` | `fetch` | Downloaded / skipped / failed counts and failure details |
 | `sync-manifest.json` | `sync` | Versions and filenames that were synced |
 | `sync-report.json` / `sync-dry-run-report.json` | `sync` | Download and publish summaries |
