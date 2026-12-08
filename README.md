@@ -45,58 +45,6 @@ pnpm-airgap-next publish -p ./packages -r <private-registry> --dry-run
 
 > 仓库地址：https://github.com/BrightStarrySky/nexus-airgap-template
 
-## 相对原版 2.5.0 的增强
-
-### 1. 支持 pnpm 11 / 12 多文档 lockfile
-
-原版 `yaml.load()` 只能解析单文档，遇到多文档流会报 `expected a single document in the stream, but found more`。本版改用 `yaml.loadAll()` 遍历全部文档，合并各段 `packages` / `snapshots`，按 `name@version` 去重；单文档 lockfile 行为不变。
-
-### 2. Scope 路由与包排除
-
-`fetch` 配置新增三个可选项（默认空，不填等价原版）：
-
-| 配置项            | 类型                     | 说明                                                       |
-| ----------------- | ------------------------ | ---------------------------------------------------------- |
-| `excludeScopes`   | `string[]`               | 按 scope 排除，如 `["@hearglobal"]`；命中包不计入下载/发布 |
-| `excludePackages` | `string[]`               | 按包名精确排除                                             |
-| `scopeRegistries` | `Record<string, string>` | scope → registry 映射；命中包使用对应源解析 tarball 与鉴权 |
-
-### 3. 按包携带鉴权头
-
-多私有源场景下，下载请求按包所属 registry 匹配对应鉴权头，避免私有源包 401。
-
-### 4. 交互式鉴权 `--auth-prompt`
-
-`publish` 与 `registry-state export` 支持 `--auth-prompt`：在 TTY 终端交互录入用户名 / 密码，密码静默不回显，凭据仅保留在当前进程内存、不落盘；录入结果覆盖 `.npmrc` / 环境变量中的旧凭据。
-
-- 不传该参数：沿用原版鉴权链（`.npmrc` → userconfig → `~/.npmrc` → 环境变量 `NPM_TOKEN` 等）；
-- 非 TTY / CI 环境不要使用该参数。
-
-### 5. 结构化发布清单 `--publish-report <path>`
-
-`publish` 支持 `--publish-report <path>`，把本轮**成功上传**的包写成结构化 JSON 清单（dry-run 同样生成）：
-
-```json
-{
-  "timestamp": "2026-12-05T10:34:18.228Z",
-  "registry": "http://registry:4873/",
-  "dryRun": false,
-  "publishedCount": 2,
-  "packages": [
-    { "name": "lodash", "version": "4.17.21" },
-    { "name": "@scope/utils", "version": "1.2.0" }
-  ]
-}
-```
-
-控制台逐条打印 `✅ published: name@version`。
-
-> 原版内置的 `packages/publish-report.json`（汇总统计 + 失败明细）保留不变，与本清单是两份独立文件。
-
-### 6. 消除 DEP0169 弃用告警
-
-内嵌依赖原本调用已弃用的 legacy `url.parse()`，在 Node 18+ 持续输出 `DEP0169` 告警。本版在模块加载前以 WHATWG `new URL()` 提供对齐 legacy 字段形态的兼容实现，从解析根源消除告警，不改动上层网络逻辑。
-
 ## 配置文件
 
 可通过 `-c/--config <path>` 传入 JSON 配置，结构：
@@ -153,4 +101,4 @@ pnpm-airgap-next publish -p ./packages -r <private-registry> --dry-run
 
 ## 许可证
 
-MIT，继承自上游 [pnpm-airgap](https://github.com/ReemX/pnpm-airgap)。
+MIT。
