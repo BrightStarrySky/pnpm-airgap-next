@@ -4,8 +4,10 @@ node_modules/
 airgap-packages/
 .DS_Store
 .env
-# dist/ is tracked in this fork (bin -> dist/cli.cjs); only source maps are ignored
-dist/*.map
+# dist/ is a build artifact: `pnpm build` locally, `prepublishOnly` before an
+# npm publish, and ci.yml builds it too. Keeping it out of the tree means the
+# committed files can never drift from src/ (2.6.4 shipped a stale dist).
+dist/
 coverage/
 .npm
 .yarn
