@@ -2,6 +2,22 @@
 
 本项目基于 [`pnpm-airgap`](https://github.com/ReemX/pnpm-airgap) `2.5.0` 内核 fork 增强，版本号遵循语义化版本（SemVer）。
 
+## [2.6.7] - 2026-12-09
+
+维护版本：扩充 npm 搜索关键词，并让 Release 正文自动生成中英双语版本。CLI 行为、参数与产物文件名均不变。
+
+### Changed
+
+- **npm 关键词从 11 个扩到 25 个**，按「pnpm 工具链 / 离线安装 / registry / 产物机制 / 使用场景」分组。新增 `pnpm-lockfile`、`pnpm-offline`、`lockfile`、`offline-install`、`offline-packages`、`airgap-install`、`npm-registry`、`private-registry`、`registry-mirror`、`artifactory`、`tarball`、`intranet`、`sneakernet`、`ci-cd` 等长尾词；原有 11 个全部保留。`registry` 在扩展过程中一度被复合词（`npm-registry` / `private-registry` / `registry-mirror`）挤掉，已补回——它是 README 中出现频率最高的词（73 次）。
+- **Release 正文改为自动生成中英双语**：新增 `.github/scripts/release-notes.sh`，中文段落取自本文件对应版本的章节，英文段落取自 tag 区间内按 conventional-commit 类型分桶的提交列表，两块「中文在前、英文在后」排列，不交叉书写。`release.yml` 与 `release-tag.yml` 共用该脚本，替代原先 GitHub 原生的 `generate_release_notes`（只列 merged PR、只有英文）。
+- `release.yml` 的 publish job checkout 增加 `fetch-depth: 0`：脚本需要 `git describe` 定位上一个 tag、`git log` 遍历区间提交，浅克隆拿不到这两样。
+
+### Compatibility
+
+- CLI 子命令、参数、配置项与产物文件名不变；运行时依赖无变化。
+- 本版以 `latest` 发布，`npm i pnpm-airgap-next` 从 `2.6.6` 前移到 `2.6.7`。
+- Release 正文生成失败不阻断发布：`CHANGELOG.md` 缺少对应版本章节时降级为纯英文块。
+
 ## [2.6.6] - 2026-12-09
 
 维护版本：升级交互依赖、对齐 Node 版本声明与构建目标，并给 CLI 产物补上冒烟测试。CLI 子命令、参数与产物文件名不变。

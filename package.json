@@ -1,6 +1,6 @@
 {
   "name": "pnpm-airgap-next",
-  "version": "2.6.6",
+  "version": "2.6.7",
   "description": "Fork of Reem Assaf's pnpm-airgap (source: https://github.com/ReemX/pnpm-airgap). Transfer pnpm project dependencies between online and offline environments: multi-document lockfile parsing, scope routing/exclusion, interactive auth, and structured publish report.",
   "type": "module",
   "main": "dist/index.js",
