@@ -29,7 +29,7 @@ npm install --save-dev pnpm-airgap-next
 npx pnpm-airgap-next <command>
 ```
 
-**环境要求：Node.js `>= 24.0.0`**（见 `package.json` 的 `engines`）。
+**环境要求：Node.js `>= 24.15.0`**（见 `package.json` 的 `engines`）。
 
 ## 五分钟上手：在线 → 内网
 
@@ -313,7 +313,7 @@ pnpm-airgap-next prune -l pnpm-lock.yaml -r http://verdaccio:4873 --yes
 
 | 组件 | 支持范围 |
 | --- | --- |
-| Node.js | `>= 24.0.0` |
+| Node.js | `>= 24.15.0` |
 | pnpm 锁文件 | v5、v6、v9（含多文档形式） |
 | registry | Verdaccio、Nexus、Artifactory 及任何 npm 兼容实现 |
 | 平台 | Windows、Linux、macOS |
