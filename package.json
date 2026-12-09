@@ -36,6 +36,7 @@
     "airgap-install",
     "npm",
     "npm-registry",
+    "registry",
     "private-registry",
     "registry-mirror",
     "verdaccio",
