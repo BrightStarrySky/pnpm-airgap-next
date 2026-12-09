@@ -75,6 +75,11 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          # release-notes.sh walks tags and history (git describe for the
+          # previous tag, git log across the range), so a shallow clone is not
+          # enough.
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v6
 
@@ -208,12 +213,19 @@ jobs:
       # over env GITHUB_TOKEN, so an explicit env here never took effect. The tag
       # push above likewise authenticates via checkout's persisted credentials.
       # `contents: write` in this job's permissions covers both.
+      # The body comes from .github/scripts/release-notes.sh: the Chinese half is
+      # this version's CHANGELOG section, the English half is the commit list.
+      # GitHub's own generate_release_notes only lists merged PRs, which drops
+      # commits pushed straight to main.
+      - name: Generate bilingual release notes
+        run: bash .github/scripts/release-notes.sh "v${{ needs.check.outputs.version }}" > "$RUNNER_TEMP/release-notes.md"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.check.outputs.version }}
           name: v${{ needs.check.outputs.version }}
-          generate_release_notes: true
+          body_path: ${{ runner.temp }}/release-notes.md
           # A beta/alpha/rc must not take over the "latest release" badge. GitHub
           # refuses to mark a release both prerelease and latest, and make_latest is
           # passed explicitly so the boundary does not depend on that refusal.
