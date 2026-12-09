@@ -2,6 +2,29 @@
 
 本项目基于 [`pnpm-airgap`](https://github.com/ReemX/pnpm-airgap) `2.5.0` 内核 fork 增强，版本号遵循语义化版本（SemVer）。
 
+## [2.6.6] - 2026-12-09
+
+维护版本：升级交互依赖、对齐 Node 版本声明与构建目标，并给 CLI 产物补上冒烟测试。CLI 子命令、参数与产物文件名不变。
+
+### Added
+
+- **CLI 产物冒烟测试**：`src/__tests__/cli-smoke.test.ts` 对 `dist/cli.cjs` 断言四件事——`--version` 精确等于 `package.json` 的 version、产物首行是 `#!/usr/bin/env node`、bundle 内除 Node 内置与已登记的可选探测（`supports-color`）外没有外部 `require`、复制到临时目录仍可启动。版本号是构建时由 `tsup` 的 `define` 注入的（`src/cli.ts` 有 `'2.6.0'` 兜底），配置一旦回归产物仍能启动、只是版本静默降级，此前只看退出码的 CI 断言抓不到。
+- CI 在 `pnpm vitest run` 之前先执行 `pnpm build`，冒烟测试直接复用构建产物，不必在矩阵的两个平台上各构建一次。
+
+### Changed
+
+- **`@inquirer/prompts` 升级到 `9.0.0`**（原 `^8.8.1`）。交互式提示的行为随之改进：方向键跳过 `disabled` 选项、Checkbox 在没有任何可选项时抛验证错误、Input 清空预填默认值后回车提交空值、`required` 校验修复。调用点无需改动。
+- **构建配置显式化**：`tsup` 的两处构建都加上 `platform: 'node'`，CLI 打包加上 `cjsInterop: true`（ESM-only 依赖打进 CJS 包时保留 default 导出，`inquirer` 9 依赖这一点）。
+- **构建目标 `node18` → `node24`**，与 `engines` 对齐。当前源码没有用到超出 ES2022 的语法，实测产物与 `node18` 构建逐字节相同（sha256 一致）；改动的作用是防止将来引入的新语法被静默降级到不再声明支持的运行时。
+- `tsup.config.ts` 与 `vitest.config.ts` 纳入 `tsconfig.json` 的类型检查范围（`rootDir` 相应调整为 `"."`），编辑器不再对构建配置文件报 `TS2591`，`tsc --noEmit` 也会检查它们。
+- `.rivet.md` 不再纳入版本控制（`.gitignore` 早已覆盖，但忽略规则对已跟踪路径无效）。
+
+### Compatibility
+
+- CLI 子命令、参数、配置项与产物文件名不变；运行时依赖仅 `@inquirer/prompts` 一个 major 升级。
+- **Node 最低版本从 `24.0.0` 提高到 `24.15.0`**，由 `@inquirer/prompts@9` 的 `engines`（`^22.22.2 || ^24.15.0 || >=26.0.0`）决定。在 Node 24.0–24.14 上安装会出现 engine 警告（默认不阻断安装）。
+- 本版以 `latest` 发布，`npm i pnpm-airgap-next` 从 `2.6.5` 前移到 `2.6.6`。
+
 ## [2.6.5] - 2026-12-08
 
 正式版补丁，把下载链路的完整性保证补齐。CLI 子命令、参数与产物文件名不变。
