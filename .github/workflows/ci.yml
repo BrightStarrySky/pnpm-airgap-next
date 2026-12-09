@@ -43,6 +43,8 @@ jobs:
 
       - run: pnpm typecheck
       - run: pnpm lint
-      - run: pnpm vitest run
+      # Build first: src/__tests__/cli-smoke.test.ts exercises dist/cli.cjs and
+      # would otherwise run `pnpm build` from inside the test on every OS.
       - run: pnpm build
+      - run: pnpm vitest run
       - run: node dist/cli.cjs --version
