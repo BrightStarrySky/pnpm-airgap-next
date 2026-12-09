@@ -29,7 +29,7 @@ npm install --save-dev pnpm-airgap-next
 npx pnpm-airgap-next <command>
 ```
 
-**Requires Node.js `>= 24.0.0`** (see `engines` in `package.json`).
+**Requires Node.js `>= 24.15.0`** (see `engines` in `package.json`).
 
 ## Five-minute walkthrough: online → air-gapped
 
@@ -313,7 +313,7 @@ Scenario scripts: `airgap:state` / `airgap:list` (export a registry snapshot), `
 
 | Component | Supported |
 | --- | --- |
-| Node.js | `>= 24.0.0` |
+| Node.js | `>= 24.15.0` |
 | pnpm lockfile | v5, v6, v9 (including the multi-document form) |
 | Registries | Verdaccio, Nexus, Artifactory, any npm-compatible implementation |
 | Platforms | Windows, Linux, macOS |
