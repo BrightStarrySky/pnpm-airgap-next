@@ -11,7 +11,7 @@ export default defineConfig([
     dts: true,
     clean: true,
     sourcemap: true,
-    target: 'node18',
+    target: 'node24',
     splitting: false,
     platform: 'node', // ✅ 新增：Node库，处理 __dirname 等node语义
   },
@@ -22,7 +22,7 @@ export default defineConfig([
     outExtension: () => ({ js: '.cjs' }),
     clean: false,
     sourcemap: false,
-    target: 'node18',
+    target: 'node24',
     splitting: false,
     platform: 'node',      // ✅ 新增：按Node环境转译，修复 __dirname / import.meta.url
     cjsInterop: true,      // ✅ 新增：ESM依赖打进CJS包，抹平default导出（inquirer v9必备）
