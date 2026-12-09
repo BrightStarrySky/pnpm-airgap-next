@@ -19,6 +19,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { builtinModules } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +31,8 @@ const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf-8')) as
 
 /** Inputs whose content is reflected in the bundle; a newer one invalidates it. */
 const BUILD_INPUTS = ['package.json', 'tsconfig.json', 'tsup.config.ts', 'src/cli.ts'];
+// Optional probe inside a try/catch (debug -> supports-color); everything else must be inlined.
+const OPTIONAL_REQUIRES: ReadonlySet<string> = new Set(['supports-color']);
 
 function artifactIsStale(): boolean {
   if (!existsSync(cliEntry)) return true;
@@ -80,7 +83,24 @@ describe('built CLI (dist/cli.cjs)', () => {
     expect(firstLine).toBe('#!/usr/bin/env node');
   });
 
-  it('runs from a directory with no node_modules (nothing left external)', () => {
+  it('inlines every dependency: only Node builtins are required at runtime', () => {
+    const bundle = readFileSync(cliEntry, 'utf-8');
+    const specifiers = [...bundle.matchAll(/\brequire\(\s*['"]([^'"]+)['"]\s*\)/g)].map((match) => match[1]);
+    const builtins = new Set(builtinModules);
+    const external = [...new Set(specifiers)].filter(
+      (specifier) =>
+        !specifier.startsWith('node:') &&
+        !builtins.has(specifier) &&
+        !specifier.startsWith('.') &&
+        !OPTIONAL_REQUIRES.has(specifier)
+    );
+    expect(external).toEqual([]);
+  });
+
+  it('still starts when copied outside the repository', () => {
+    // Portable startup, not isolation: if the machine's home directory holds a
+    // node_modules, Node resolves up the tree from the temp copy as well. The
+    // require() inventory above is what proves the bundle needs nothing.
     const dir = mkdtempSync(join(tmpdir(), 'pnpm-airgap-cli-'));
     try {
       const copy = join(dir, 'cli.cjs');
