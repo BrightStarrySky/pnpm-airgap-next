@@ -2,6 +2,21 @@
 
 本项目基于 [`pnpm-airgap`](https://github.com/ReemX/pnpm-airgap) `2.5.0` 内核 fork 增强，版本号遵循语义化版本（SemVer）。
 
+## [2.6.8] - 2026-12-11
+
+维护版本：关闭 ESM 库产物的 sourcemap，缩小 npm 包体积。CLI 行为、参数与产物文件名均不变。
+
+### Changed
+
+- **`tsup.config.ts` 的 ESM library build 从 `sourcemap: true` 改为 `false`**，与早已关闭 sourcemap 的 CLI（CJS）产物保持一致。发布包不再包含 `dist/index.js.map`（该文件在 `2.6.7` 中为 223,407 B）：包内文件数 8 → 7，解包体积 1,617,336 B → 1,393,896 B（-223,440 B，-13.8%），tarball 体积 336,304 B → 279,685 B（-56,619 B，-16.8%）。
+- 代价（有意接受）：下游在自有环境里调试本库抛出的错误时，堆栈停在转译后的 `dist/index.js`，不再自动映射回 `src`。源码随仓库公开，需要时仍可自行映射。
+
+### Compatibility
+
+- CLI 子命令、参数、配置项与产物文件名（`dist/cli.cjs` / `dist/index.js` / `dist/index.d.ts`）不变；运行时依赖无变化。
+- 类型检查仍在 `pnpm build` 的 `tsc --noEmit` 阶段完成，类型声明产物 `dist/index.d.ts` 不受影响。
+- 本版以 `latest` 发布，`npm i pnpm-airgap-next` 从 `2.6.7` 前移到 `2.6.8`。
+
 ## [2.6.7] - 2026-12-09
 
 维护版本：扩充 npm 搜索关键词，并让 Release 正文自动生成中英双语版本。CLI 行为、参数与产物文件名均不变。
