@@ -10,7 +10,7 @@ export default defineConfig([
     format: ['esm'],
     dts: true,
     clean: true,
-    sourcemap: true,
+    sourcemap: false,
     target: 'node24',
     splitting: false,
     platform: 'node', // ✅ 新增：Node库，处理 __dirname 等node语义
